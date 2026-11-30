@@ -38,8 +38,9 @@ pacstrap -K /mnt base linux linux-headers intel-ucode broadcom-wl-dkms \
 
 Arch has no prebuilt `broadcom-wl` any more, so the `wl` driver comes as DKMS,
 which pulls in the kernel headers and gcc. `iwd` does not work with `wl`.
-`packages.txt` has the full current list (`pacman -Qqe`); `google-chrome` and
-the `ai.storyteller.*` packages are not in the repos (sections 7 and 8).
+`packages.txt` has the full current list (`pacman -Qqe`); `google-chrome`,
+`antigravity`, `antigravity-cli` and the `ai.storyteller.*` packages are not in
+the repos (sections 6, 7 and 8).
 
 Then, inside the new system: `system/etc/fstab`, `hostname`, `locale.conf`
 (plus `locale-gen`), `vconsole.conf` (Terminus 32 for the Retina console,
@@ -169,6 +170,12 @@ idle draw only from a background job that starts after the turn has ended.
   ```
 
 - Java: `jdk-openjdk` (newest release).
+- C toolchain extras (`clang` with clangd, `lld`, `meson`, `ninja`, `nasm`,
+  `valgrind`, `perf`, `musl`), `biome`, `typescript`, `platformio-core`,
+  `google-cloud-cli` and `glab` come from the repos. `semgrep` is a
+  `pipx install`. Antigravity is two AUR PKGBUILDs (`antigravity`,
+  `antigravity-cli` for `agy`) that only repackage Google's tarballs:
+  `makepkg -si` in each clone; `auto-update.sh` does not update them.
 - Android SDK in `/opt/android-sdk`, owned by the user so `sdkmanager` and AGP
   can install into it without root; `system/etc/profile.d/android.sh` sets
   `ANDROID_HOME`. Older projects point `sdk.dir` at `~/Android/Sdk`, which is a
