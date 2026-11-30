@@ -57,8 +57,11 @@ python-pipx
 qrencode
 radare2
 ripgrep
+rizin
 rsync
 rustup
+rz-cutter
+rz-ghidra
 squashfs-tools
 strace
 sudo
@@ -74,6 +77,7 @@ unzip
 upx
 uv
 which
+wine
 wireshark-cli
 wpa_supplicant
 yara
