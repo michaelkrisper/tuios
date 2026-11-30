@@ -3,6 +3,7 @@
 #
 
 export PATH="$HOME/.local/bin:$PATH"
+export REA_JADX_MCP_JAR="$HOME/.local/share/rea/android/jadx-headless-mcp-0.8.0-all.jar"
 
 # If not running interactively, don't do anything
 [[ $- != *i* ]] && return
