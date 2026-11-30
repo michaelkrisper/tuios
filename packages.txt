@@ -78,6 +78,8 @@ upx
 uv
 which
 wine
+wine-gecko
+wine-mono
 wireshark-cli
 wpa_supplicant
 yara

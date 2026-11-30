@@ -178,8 +178,8 @@ idle draw only from a background job that starts after the turn has ended.
   Gradle fetches anything else a project needs. Rust on Android additionally
   needs `rustup target add aarch64-linux-android` and `cargo install cargo-ndk`.
 - Reverse engineering: `ghidra`, `jadx`, `radare2`, `rizin` with `rz-cutter`
-  and `rz-ghidra`, `binwalk`, `wireshark-cli`, `wine` (to run Windows
-  programs) and the unpackers come from the repos (join group `wireshark` to
+  and `rz-ghidra`, `binwalk`, `wireshark-cli`, `wine` with `wine-mono` and
+  `wine-gecko` (to run Windows programs, including .NET Framework ones) and the unpackers come from the repos (join group `wireshark` to
   capture without root). The rest needs manual updates:
   - `npm i -g --prefix ~/.local --allow-scripts=frida rea-agents` (CLI `rea`,
     finds Ghidra in `/opt/ghidra` itself; without the flag npm blocks frida's
