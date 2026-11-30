@@ -1,0 +1,8 @@
+# Vorschlag erst nach kurzer Pause, damit schnelles Tippen nicht ruckelt
+bleopt complete_auto_delay=100
+bleopt exec_errexit_mark=
+bleopt prompt_eol_mark=
+ble-face auto_complete='fg=#6c7086'
+# Menue mit Beschreibungen (Optionen aus man-Seiten), klappt nach kurzer Pause von selbst auf
+bleopt complete_menu_style=desc
+bleopt complete_auto_menu=500
