@@ -177,12 +177,14 @@ idle draw only from a background job that starts after the turn has ended.
   `platform-tools`, the newest `platforms;android-*`, `build-tools` and `ndk`;
   Gradle fetches anything else a project needs. Rust on Android additionally
   needs `rustup target add aarch64-linux-android` and `cargo install cargo-ndk`.
-- Reverse engineering: `ghidra`, `jadx`, `radare2`, `binwalk`, `wireshark-cli`
-  and the unpackers come from the repos (join group `wireshark` to capture
-  without root). The rest needs manual updates:
-  - `npm i -g --prefix ~/.local rea-agents` (CLI `rea`, finds Ghidra in
-    `/opt/ghidra` itself; `rea doctor` names the `jadx-headless-mcp` jar and
-    its checksum for `REA_JADX_MCP_JAR` in `home/bashrc`).
+- Reverse engineering: `ghidra`, `jadx`, `radare2`, `rizin` with `rz-cutter`
+  and `rz-ghidra`, `binwalk`, `wireshark-cli`, `wine` (to run Windows
+  programs) and the unpackers come from the repos (join group `wireshark` to
+  capture without root). The rest needs manual updates:
+  - `npm i -g --prefix ~/.local --allow-scripts=frida rea-agents` (CLI `rea`,
+    finds Ghidra in `/opt/ghidra` itself; without the flag npm blocks frida's
+    install script; `rea doctor` names the `jadx-headless-mcp` jar and its
+    checksum for `REA_JADX_MCP_JAR` in `home/bashrc`).
   - `pipx install unblob jefferson ubi_reader`.
   - `sasquatch` and `sasquatch-v4be` built from onekey-sec/sasquatch (`make` in
     `squashfs-tools`, the second one with `CFLAGS=-DFIX_BE`) into `~/.local/bin`.
