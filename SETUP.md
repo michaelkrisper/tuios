@@ -98,7 +98,7 @@ stale nl80211 handle and every scan fails until reboot (or
   every window a tab. Brightness keys go through `brightnessctl` (works
   without root via logind): F1/F2 display, F5/F6 keyboard. `hid_apple`
   defaults to `fnmode=3`, so they work without Fn.
-- `home/config/foot/foot.ini`, `home/bashrc`, `home/config/starship.toml`.
+- `home/config/foot/foot.ini`, `home/bashrc` (ble.sh + plain prompt).
 
 The bar:
 
