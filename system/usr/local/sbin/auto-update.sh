@@ -15,7 +15,7 @@ pacman -Sc --noconfirm >/dev/null          # keep only packages that are install
 
 step AUR
 # Every clone in this directory is one AUR package (google-chrome, antigravity, ...).
-for A in /home/$U/.cache/arch-setup/aur/*/; do
+for A in "/home/$U/.cache/arch-setup/aur"/*/; do
     A=${A%/}; p=$(basename "$A")
     as_user git -C "$A" pull -q --ff-only
     new=$(as_user bash -c "cd '$A' && source PKGBUILD && echo \${epoch:+\$epoch:}\$pkgver-\$pkgrel")

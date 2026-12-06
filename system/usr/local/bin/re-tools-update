@@ -25,7 +25,7 @@ jar_update() {
     [ "$tag" = "$(cat "$dir/VERSION" 2>/dev/null)" ] && { echo "$name aktuell ($tag)"; return; }
     local w f; w=$(mktemp -d)
     gh release download -R "$repo" "$tag" -D "$w" -p "$pattern" || { rm -rf "$w"; return; }
-    f=$(cd "$w" && ls -- *.jar | head -1)
+    f=$(find "$w" -maxdepth 1 -name "*.jar" -printf "%f\n" | head -1)
     if gh release download -R "$repo" "$tag" -D "$w" -p checksum-sha256.txt 2>/dev/null; then
         (cd "$w" && grep -F "$f" checksum-sha256.txt | sed 's/ \*/  /' | sha256sum -c --quiet -) \
             || { echo "$name: Pruefsumme falsch, uebersprungen"; rm -rf "$w"; return; }
