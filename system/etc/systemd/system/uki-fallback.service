@@ -1,0 +1,7 @@
+[Unit]
+Description=Arch-UKI nach EFI/BOOT/BOOTX64.EFI kopieren
+RequiresMountsFor=/efi
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/cp /efi/EFI/arch/linux.efi /efi/EFI/BOOT/BOOTX64.EFI
