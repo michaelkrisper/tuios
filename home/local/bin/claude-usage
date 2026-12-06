@@ -2,8 +2,9 @@
 # Claude limits for the swaybar, run every 5 min by claude-usage.timer.
 # Asks the account-wide usage endpoint (so usage on other machines counts too),
 # logs every reading and writes $XDG_RUNTIME_DIR/claude-bar/limits as Pango:
-# the 5-hour window (percent and reset time, if the plan has one), then the
+# the 5-hour window (percent and reset time) if the plan has one, else the
 # weekly gauge, percent, and the projected percent at the weekly reset.
+# The weekly value is logged either way.
 # The token is the one Claude Code keeps fresh; it is never refreshed here,
 # because refresh tokens rotate and that would log Claude Code out. Expired
 # token -> no update, the bar keeps the last value.
@@ -53,9 +54,8 @@ awk -v now="$now" -v used="$pct" -v reset="$reset" -v h5="$h5" -v h5at="$h5at" '
         prior = n ? (n % 2 ? v[(n+1)/2] : (v[n/2] + v[n/2+1]) / 2) : -1
 
         split("○ ◔ ◑ ◕ ●", g, " ")
-        s = "<b>"
-        if (h5 != "-") s = s gauge(h5) sprintf(" (%s)  ", h5at)
-        s = s gauge(used)
+        if (h5 != "-") { print "<b>" gauge(h5) " (" h5at ")</b>"; exit }
+        s = "<b>" gauge(used)
 
         e = now - (reset - week); left = reset - now; mark = ""
         if (e > 0 && left > 0) {
