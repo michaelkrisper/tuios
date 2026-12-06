@@ -35,13 +35,6 @@ make install          # swaybar-status -> ~/.local/bin, then swaymsg reload
   `--cols N` makes the tab labels share the bar width left free by the status.
   All icons go through `sym()` with one `ICON_SPAN`; the bar font must be the
   proportional Nerd Font variant (`CaskaydiaMono NFP`), or icons overlap the digits.
-- `tests/*.c` `#include` the program source (with `main` renamed) to reach static
-  helpers; `tests/check.h` is a tiny counted-assertion harness. No test framework.
-- `home/bash_profile`: tty1 starts sway; the sway config opens Claude Code in the first terminal.
-- Scripts outside the C program: `system/usr/local/sbin/auto-update.sh` (daily timer),
-  `system/usr/local/bin/craft-update` (signature-checked Craft app updates),
-  `system/usr/local/bin/re-tools-update` (reverse-engineering tools outside pacman) and
-  `home/local/bin/claude-usage` (weekly limit for the bar).
 
 ## Conventions
 
