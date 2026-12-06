@@ -184,7 +184,8 @@ idle draw only from a background job that starts after the turn has ended.
   `google-cloud-cli` and `glab` come from the repos. `semgrep` is a
   `pipx install`. Antigravity is two AUR PKGBUILDs (`antigravity`,
   `antigravity-cli` for `agy`) that only repackage Google's tarballs:
-  `makepkg -si` in each clone; `auto-update.sh` does not update them.
+  clone them into `~/.cache/arch-setup/aur/` and `makepkg -si` once;
+  `auto-update.sh` keeps them current.
 - Android SDK in `/opt/android-sdk`, owned by the user so `sdkmanager` and AGP
   can install into it without root; `system/etc/profile.d/android.sh` sets
   `ANDROID_HOME`. Older projects point `sdk.dir` at `~/Android/Sdk`, which is a
@@ -194,9 +195,9 @@ idle draw only from a background job that starts after the turn has ended.
   Gradle fetches anything else a project needs. Rust on Android additionally
   needs `rustup target add aarch64-linux-android` and `cargo install cargo-ndk`.
 - Reverse engineering: `ghidra`, `jadx`, `radare2`, `rizin` with `rz-cutter`
-  and `rz-ghidra`, `binwalk`, `wireshark-cli`, `wine` with `wine-mono` and
-  `wine-gecko` (to run Windows programs, including .NET Framework ones) and the unpackers come from the repos (join group `wireshark` to
-  capture without root). The rest needs manual updates:
+  and `rz-ghidra`, `binwalk`, `wireshark-cli` and the unpackers come from the
+  repos (join group `wireshark` to capture without root). The rest is
+  installed once by hand and then kept current by `re-tools-update` (section 9):
   - `npm i -g --prefix ~/.local --allow-scripts=frida rea-agents` (CLI `rea`,
     finds Ghidra in `/opt/ghidra` itself; without the flag npm blocks frida's
     install script; `rea doctor` names the `jadx-headless-mcp` jar and its
@@ -206,8 +207,10 @@ idle draw only from a background job that starts after the turn has ended.
     `squashfs-tools`, the second one with `CFLAGS=-DFIX_BE`) into `~/.local/bin`.
   - `dotnet tool install -g ilspycmd` (needs `dotnet-sdk`), linked into
     `~/.local/bin`.
-  - `apktool` and `uber-apk-signer`: release jars in `~/.local/opt` with a
-    two-line `java -jar` wrapper each in `~/.local/bin`.
+  - `apktool` and `uber-apk-signer`: the release jar as
+    `~/.local/opt/<name>/<name>.jar` with its tag in `VERSION` next to it, and
+    a two-line `java -jar` wrapper each in `~/.local/bin`. `sasquatch` keeps its
+    tag in `~/.cache/build/sasquatch/VERSION`.
 
 ## 7. Browser
 
@@ -236,8 +239,11 @@ default for web links.
 Arch has no official counterpart to Debian's `unattended-upgrades` and
 recommends updating by hand. This machine updates itself anyway:
 `auto-update.timer` (daily 12:00, catches up after sleep) runs
-`/usr/local/sbin/auto-update.sh`: `pacman -Syu`, the AUR Chrome package,
-`craft-update`, `uv python upgrade`, `rustup update` and `sdkmanager --update`.
+`/usr/local/sbin/auto-update.sh`: `pacman -Syu`, every AUR clone in
+`~/.cache/arch-setup/aur/` (google-chrome, antigravity, antigravity-cli),
+`craft-update`, `uv python upgrade`, `rustup update`, `sdkmanager --update` and
+`re-tools-update` (rea, `pipx upgrade-all`, ilspycmd, the apktool and
+uber-apk-signer jars, a sasquatch rebuild on a new tag).
 Reboots stay manual; after a kernel update the script creates
 `/run/reboot-needed`. Log: `journalctl -u auto-update`.
 

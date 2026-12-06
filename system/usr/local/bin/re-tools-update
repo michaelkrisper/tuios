@@ -1,0 +1,50 @@
+#!/bin/bash
+# Aktualisiert die Reverse-Engineering-Werkzeuge ausserhalb von pacman
+# (rea, pipx-Tools, ilspycmd, apktool, uber-apk-signer, sasquatch). Laeuft als michi.
+set -u
+step() { echo "-- $*"; }
+
+step rea
+cur=$(npm ls -g --prefix ~/.local rea-agents --json 2>/dev/null | jq -r '.dependencies["rea-agents"].version // empty')
+new=$(npm view rea-agents version 2>/dev/null)
+if [ -z "$new" ]; then echo "rea: npm nicht erreichbar"
+elif [ "$new" = "$cur" ]; then echo "rea aktuell ($cur)"
+else npm i -g --prefix ~/.local --allow-scripts=frida "rea-agents@$new" 2>&1 | tail -1 && echo "rea: $cur -> $new"
+fi
+
+step pipx
+pipx upgrade-all 2>&1 | grep -v '^$' | tail -5
+
+step ilspycmd
+DOTNET_CLI_TELEMETRY_OPTOUT=1 dotnet tool update -g ilspycmd 2>&1 | tail -1
+
+# Release-Jar nach ~/.local/opt/<name>/<name>.jar, Stand in VERSION.
+jar_update() {
+    local name=$1 repo=$2 pattern=$3 dir=~/.local/opt/$1 tag
+    tag=$(gh release view -R "$repo" --json tagName -q .tagName) || { echo "$name: kein Release"; return; }
+    [ "$tag" = "$(cat "$dir/VERSION" 2>/dev/null)" ] && { echo "$name aktuell ($tag)"; return; }
+    local w f; w=$(mktemp -d)
+    gh release download -R "$repo" "$tag" -D "$w" -p "$pattern" || { rm -rf "$w"; return; }
+    f=$(find "$w" -maxdepth 1 -name "*.jar" -printf "%f\n" | head -1)
+    if gh release download -R "$repo" "$tag" -D "$w" -p checksum-sha256.txt 2>/dev/null; then
+        (cd "$w" && grep -F "$f" checksum-sha256.txt | sed 's/ \*/  /' | sha256sum -c --quiet -) \
+            || { echo "$name: Pruefsumme falsch, uebersprungen"; rm -rf "$w"; return; }
+    fi
+    mv "$w/$f" "$dir/$name.jar" && echo "$tag" > "$dir/VERSION" && echo "$name -> $tag"
+    rm -rf "$w"
+}
+step apktool;         jar_update apktool iBotPeaches/Apktool 'apktool_*.jar'
+step uber-apk-signer; jar_update uber-apk-signer patrickfav/uber-apk-signer 'uber-apk-signer-*.jar'
+
+step sasquatch
+S=~/.cache/build/sasquatch
+tag=$(gh release view -R onekey-sec/sasquatch --json tagName -q .tagName) || tag=
+if [ -z "$tag" ]; then echo "sasquatch: kein Release"
+elif [ "$tag" = "$(cat "$S/VERSION" 2>/dev/null)" ]; then echo "sasquatch aktuell ($tag)"
+else
+    rm -rf "$S" && git clone -q --depth 1 --branch "$tag" https://github.com/onekey-sec/sasquatch.git "$S" \
+        && make -C "$S/squashfs-tools" -j4 >/dev/null 2>&1 && cp "$S/squashfs-tools/sasquatch" ~/.local/bin/sasquatch \
+        && make -C "$S/squashfs-tools" clean >/dev/null && CFLAGS=-DFIX_BE make -C "$S/squashfs-tools" -j4 >/dev/null 2>&1 \
+        && cp "$S/squashfs-tools/sasquatch" ~/.local/bin/sasquatch-v4be && echo "$tag" > "$S/VERSION" && echo "sasquatch -> $tag" \
+        || echo "sasquatch: Bau fehlgeschlagen"
+fi
