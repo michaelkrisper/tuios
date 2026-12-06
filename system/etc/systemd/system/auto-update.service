@@ -1,5 +1,5 @@
 [Unit]
-Description=Taegliche Updates (pacman, AUR-Chrome, Craft-Apps, Python, Rust, Android-SDK, npm)
+Description=Taegliche Updates (pacman, AUR, Craft-Apps, Python, Rust, Android-SDK, RE-Tools)
 Wants=network-online.target
 After=network-online.target
 

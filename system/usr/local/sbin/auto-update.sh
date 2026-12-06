@@ -1,29 +1,34 @@
 #!/bin/bash
 # Daily updates (auto-update.timer). Log: journalctl -u auto-update
 # Reboots stay manual; a kernel update leaves /run/reboot-needed.
-set -u
+set -u -o pipefail
 U=michi
 as_user() { runuser -u "$U" -- env HOME=/home/$U "$@"; }
+# runuser opens a PAM session, so a child's own output would land in the user
+# session's journal instead of this unit's; piping it through keeps it here.
+log_user() { as_user "$@" 2>&1 | cat; }
 step() { echo "== $*"; }
 
 step pacman
 pacman -Syu --noconfirm
 pacman -Sc --noconfirm >/dev/null          # keep only packages that are installed
 
-step "AUR google-chrome"
-A=/home/$U/.cache/arch-setup/aur/google-chrome
-if [ -d "$A" ]; then
+step AUR
+# Every clone in this directory is one AUR package (google-chrome, antigravity, ...).
+for A in /home/$U/.cache/arch-setup/aur/*/; do
+    A=${A%/}; p=$(basename "$A")
     as_user git -C "$A" pull -q --ff-only
-    new=$(as_user bash -c "cd '$A' && source PKGBUILD && echo \$pkgver-\$pkgrel")
-    cur=$(pacman -Q google-chrome 2>/dev/null | awk '{print $2}')
+    new=$(as_user bash -c "cd '$A' && source PKGBUILD && echo \${epoch:+\$epoch:}\$pkgver-\$pkgrel")
+    cur=$(pacman -Q "$p" 2>/dev/null | awk '{print $2}')
     if [ "$new" != "$cur" ]; then
-        as_user bash -c "cd '$A' && makepkg -f --noconfirm -c" && pacman -U --noconfirm "$A"/google-chrome-"$new"-x86_64.pkg.tar.zst
-        rm -f "$A"/*.pkg.tar.zst "$A"/*.deb
-    else echo "aktuell ($cur)"; fi
-fi
+        rm -f "$A"/*.pkg.tar.zst
+        log_user bash -c "cd '$A' && makepkg -f --noconfirm -c" && pacman -U --noconfirm "$A/$p-$new-"*.pkg.tar.zst
+        rm -f "$A"/*.pkg.tar.zst "$A"/*.deb "$A"/*.tar.gz
+    else echo "$p aktuell ($cur)"; fi
+done
 
 step "Craft-Apps"
-as_user /usr/local/bin/craft-update
+log_user /usr/local/bin/craft-update
 
 step "Python (uv, /opt/python)"
 UV_PYTHON_INSTALL_DIR=/opt/python UV_PYTHON_BIN_DIR=/usr/local/bin uv python upgrade --preview 2>&1 | tail -3
@@ -33,6 +38,9 @@ as_user rustup update 2>&1 | tail -3
 
 step "Android-SDK"
 as_user /opt/android-sdk/cmdline-tools/latest/bin/sdkmanager --update 2>&1 | grep -vE 'deprecated|Android CLI|d.android.com|android sdk|^\s*$' | tail -3
+
+step "Reverse-Engineering-Tools"
+log_user /usr/local/bin/re-tools-update
 
 
 if [ ! -d "/usr/lib/modules/$(uname -r)" ]; then
