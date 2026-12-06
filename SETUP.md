@@ -24,7 +24,11 @@ btrfs property set /mnt/top/arch-home compression none
 ```
 
 The property is needed because a compress mount option of another system on
-the same filesystem would otherwise apply to these subvolumes too.
+the same filesystem would otherwise apply to these subvolumes too. Fedora ran
+next to Arch this way until 2026-12; since then the disk holds only the EFI
+partition (`sda1`) and the btrfs partition (`sda3`, label `arch`) with the
+two Arch subvolumes. Fedora's 2 GiB `/boot` partition between them was
+deleted and is left unpartitioned.
 
 The base can be installed from any running Linux with the official bootstrap
 tarball (verify `archlinux-bootstrap-x86_64.tar.zst.sig` with the release key
@@ -67,6 +71,10 @@ efibootmgr -c -d /dev/sda -p 1 -L Arch -l '\EFI\arch\linux.efi'
 ```
 
 Holding Alt at power-on brings up the Mac boot picker if something goes wrong.
+After an NVRAM reset the firmware forgets the `Arch` entry and starts
+`\EFI\BOOT\BOOTX64.EFI`, so that file is a copy of the UKI. Nothing updates it
+automatically: after a kernel update, re-copy it with
+`cp /efi/EFI/arch/linux.efi /efi/EFI/BOOT/BOOTX64.EFI`.
 
 ## 3. Network
 

@@ -17,6 +17,7 @@ biome
 brightnessctl
 broadcom-wl-dkms
 btop
+btrfs-progs
 calibre
 cargo-llvm-cov
 chafa
@@ -26,6 +27,7 @@ debugedit
 dotnet-sdk
 duf
 dust
+efibootmgr
 erofs-utils
 fakeroot
 fd
