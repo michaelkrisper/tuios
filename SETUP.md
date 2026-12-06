@@ -72,9 +72,10 @@ efibootmgr -c -d /dev/sda -p 1 -L Arch -l '\EFI\arch\linux.efi'
 
 Holding Alt at power-on brings up the Mac boot picker if something goes wrong.
 After an NVRAM reset the firmware forgets the `Arch` entry and starts
-`\EFI\BOOT\BOOTX64.EFI`, so that file is a copy of the UKI. Nothing updates it
-automatically: after a kernel update, re-copy it with
-`cp /efi/EFI/arch/linux.efi /efi/EFI/BOOT/BOOTX64.EFI`.
+`\EFI\BOOT\BOOTX64.EFI`, so that file is a copy of the UKI.
+`system/etc/systemd/system/uki-fallback.{path,service}` keep it current: the
+path unit watches `linux.efi` and the service copies it after every
+mkinitcpio run (`systemctl enable --now uki-fallback.path`).
 
 ## 3. Network
 

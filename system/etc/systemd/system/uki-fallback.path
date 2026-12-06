@@ -1,0 +1,8 @@
+[Unit]
+Description=Fallback-Kopie des Arch-UKI aktuell halten
+
+[Path]
+PathChanged=/efi/EFI/arch/linux.efi
+
+[Install]
+WantedBy=paths.target
