@@ -247,6 +247,13 @@ uber-apk-signer jars, a sasquatch rebuild on a new tag).
 Reboots stay manual; after a kernel update the script creates
 `/run/reboot-needed`. Log: `journalctl -u auto-update`.
 
+A kernel upgrade normally deletes the running kernel's modules, so nothing new
+(USB storage, a Bluetooth driver) can be loaded until the reboot.
+`kernel-modules-hook` keeps a copy of them; `linux-modules-cleanup.service`
+removes it after the next boot. The copy belongs to no package, which is how
+`auto-update.sh` recognises a pending reboot.
+
 ```sh
 systemctl enable --now auto-update.timer
+systemctl enable linux-modules-cleanup.service
 ```

@@ -49,6 +49,7 @@ iw
 jadx
 jdk-openjdk
 jq
+kernel-modules-hook
 lazygit
 linux
 linux-headers
@@ -68,6 +69,7 @@ npm
 openssh
 perf
 platformio-core
+podman
 poppler
 powertop
 python
