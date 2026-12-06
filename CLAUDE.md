@@ -30,7 +30,7 @@ make install          # swaybar-status -> ~/.local/bin, then swaymsg reload
   renamed `N:<title>` (bar strips the number). Key bindings in the sway config talk to it
   through `swaymsg -t send_tick <word>` (`next`, `prev`, `split`, `volume`). Output is
   Pango markup; it writes a line only when the output changed. The Claude limits
-  appears while `$XDG_RUNTIME_DIR/claude-bar/limits` exists (5-hour window if the plan has one, then the weekly gauge; written every 5 min
+  appears while `$XDG_RUNTIME_DIR/claude-bar/limits` exists (5-hour window if the plan has one, else the weekly gauge; written every 5 min
   by `home/local/bin/claude-usage` via `claude-usage.timer`; inotify triggers a redraw).
   `--cols N` makes the tab labels share the bar width left free by the status.
   All icons go through `sym()` with one `ICON_SPAN`; the bar font must be the
