@@ -28,6 +28,11 @@ input type:touchpad {
 # Switch tabs: tick to swaybar-status (it manages the workspaces).
 bindsym Mod1+Tab       exec swaymsg -q -t send_tick next
 bindsym Mod1+Shift+Tab exec swaymsg -q -t send_tick prev
+bindsym Mod1+Right     exec swaymsg -q -t send_tick next
+bindsym Mod1+Left      exec swaymsg -q -t send_tick prev
+bindsym Mod1+n         exec $term
+# Alt+Enter deliberately swallowed (nop), never reaches any app.
+bindsym Mod1+Return    nop
 bindsym $mod+Tab       exec swaymsg -q -t send_tick next
 bindsym $mod+Shift+Tab exec swaymsg -q -t send_tick prev
 bindsym $mod+Left      focus left
