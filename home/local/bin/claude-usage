@@ -16,13 +16,21 @@
 # first day, when the daily rhythm still dominates the pace, the prior carries
 # it. Without logged weeks the pace alone is used from 1 h on, marked "?" below
 # one day.
-# The 5-hour projection is the window's pace alone (used / elapsed), from
-# 10 min on, marked "?" below 1 h.
+# The 5-hour projection (from 10 min into the window on) uses the precise
+# utilization and blends two rates: the live slope, a weighted least-squares
+# fit over the last 45 min of this window's readings (half-life 15 min; window
+# start counts as 0 %), and the prior, the median average rate of past logged
+# windows. The live weight is its covered time (up to 45 min), the prior's
+# starts at 20 min and fades to 0 at 45 min. Without logged windows the live
+# slope alone is used, marked "?" below 1 h. A projection of 100 % or more
+# shows the time the window fills up instead.
 set -eo pipefail
 state=${XDG_STATE_HOME:-$HOME/.local/state}/claude-usage
 out=$XDG_RUNTIME_DIR/claude-bar
 mkdir -p "$state" "$out"
 hist=$state/history.tsv
+h5hist=$state/five_hour.tsv
+touch "$h5hist"
 
 tok=$(jq -r .claudeAiOauth.accessToken ~/.claude/.credentials.json)
 read -r pct reset h5 h5reset < <(printf 'Authorization: Bearer %s\n' "$tok" |
@@ -31,7 +39,7 @@ read -r pct reset h5 h5reset < <(printf 'Authorization: Bearer %s\n' "$tok" |
     jq -re 'def ts: .resets_at | sub("\\.[0-9]+"; "") | sub("\\+00:00$"; "Z") | fromdateiso8601;
         select(.seven_day.utilization != null) |
         "\(.seven_day.utilization) \(.seven_day | ts) " +
-        (if .five_hour.utilization != null then "\(.five_hour.utilization) \(.five_hour | ts)" else "- -" end)')
+        (if .five_hour.utilization != null then "\(.five_hour.utilization_precise // .five_hour.utilization) \(.five_hour | ts)" else "- -" end)')
 now=$(date +%s)
 reset=$(( (reset + 30) / 60 * 60 ))   # the API jitters by fractions of a second
 echo "$now $pct $reset" >> "$hist"
@@ -39,8 +47,25 @@ echo "$now $pct $reset" >> "$hist"
 # keep 10 weeks
 awk -v cut=$((now - 70 * 86400)) '$1 >= cut' "$hist" > "$hist.tmp" && mv "$hist.tmp" "$hist"
 
-awk -v now="$now" -v used="$pct" -v reset="$reset" -v h5="$h5" -v h5reset="$h5reset" '
+if [ "$h5" != - ]; then
+    h5reset=$(( (h5reset + 30) / 60 * 60 ))
+    echo "$now $h5 $h5reset" >> "$h5hist"
+    # keep 2 weeks
+    awk -v cut=$((now - 14 * 86400)) '$1 >= cut' "$h5hist" > "$h5hist.tmp" && mv "$h5hist.tmp" "$h5hist"
+fi
+
+awk -v now="$now" -v used="$pct" -v reset="$reset" -v h5="$h5" -v h5reset="$h5reset" -v h5file="$h5hist" '
+    BEGIN { win = 5 * 3600; look = 2700; hl = 900 }
+    FILENAME == h5file {
+        if ($3 < h5reset) { last5[$3] = $1; fin5[$3] = $2 }
+        else if ($3 == h5reset && $1 >= now - look) { t[++m] = $1; u[m] = $2 }
+        next
+    }
     $3 < reset { last[$3] = $1; fin[$3] = $2 }
+    function median(a, n,   i, j, x) {
+        for (i = 2; i <= n; i++) for (j = i; j > 1 && a[j-1] > a[j]; j--) { x = a[j]; a[j] = a[j-1]; a[j-1] = x }
+        return n % 2 ? a[(n+1)/2] : (a[n/2] + a[n/2+1]) / 2
+    }
     function gauge(u,   p, col) {
         p = int(u + 0.5); if (p > 100) p = 100
         col = p >= 85 ? "#f38ba8" : p >= 60 ? "#f9e2af" : "#a6e3a1"
@@ -53,15 +78,37 @@ awk -v now="$now" -v used="$pct" -v reset="$reset" -v h5="$h5" -v h5reset="$h5re
         day = 86400; week = 7 * day
         n = 0
         for (r in fin) if (r - last[r] < 6 * 3600) v[++n] = fin[r]   # window seen near its end
-        for (i = 2; i <= n; i++) for (j = i; j > 1 && v[j-1] > v[j]; j--) { t = v[j]; v[j] = v[j-1]; v[j-1] = t }
-        prior = n ? (n % 2 ? v[(n+1)/2] : (v[n/2] + v[n/2+1]) / 2) : -1
+        prior = n ? median(v, n) : -1
 
         split("○ ◔ ◑ ◕ ●", g, " ")
         if (h5 != "-") {
             s = "<b>" gauge(h5)
-            e = now - (h5reset - 5 * 3600); left = h5reset - now
-            if (e >= 600 && left > 0)
-                s = s arrow(int(h5 + h5 / e * left + 0.5), e < 3600 ? "?" : "")
+            start = h5reset - win; e = now - start; left = h5reset - now
+            if (e >= 600 && left > 0) {
+                k = 0
+                for (r in fin5) if (r - last5[r] <= 1800) w5[++k] = fin5[r] / win
+                p5 = k ? median(w5, k) : -1
+
+                if (start >= now - look) { x[0] = start - now; y[0] = 0; i0 = 0 } else i0 = 1
+                for (i = 1; i <= m; i++) { x[i] = t[i] - now; y[i] = u[i] }
+                sw = sx = sy = sxx = sxy = 0
+                for (i = i0; i <= m; i++) {
+                    w = 2 ^ (x[i] / hl)
+                    sw += w; sx += w * x[i]; sy += w * y[i]; sxx += w * x[i] * x[i]; sxy += w * x[i] * y[i]
+                }
+                d = sw * sxx - sx * sx
+                live = x[m] - x[i0] >= 300 && d > 0 ? (sw * sxy - sx * sy) / d : h5 / e
+                if (live < 0) live = 0
+
+                wl = e < look ? e : look
+                wp = p5 >= 0 && e < look ? 1200 * (1 - e / look) : 0
+                rate = (wl * live + wp * (p5 >= 0 ? p5 : 0)) / (wl + wp)
+                mark = p5 < 0 && e < 3600 ? "?" : ""
+                proj = int(h5 + rate * left + 0.5)
+                if (proj < 100) s = s arrow(proj, mark)
+                else if (h5 < 100)
+                    s = s sprintf(" → <span foreground=\x27#f38ba8\x27>100%% ~%s</span>%s", strftime("%H:%M", now + (100 - h5) / rate), mark)
+            }
             print s "</b>"; exit
         }
         s = "<b>" gauge(used)
@@ -79,5 +126,5 @@ awk -v now="$now" -v used="$pct" -v reset="$reset" -v h5="$h5" -v h5reset="$h5re
             }
         }
         print s "</b>"
-    }' "$hist" > "$out/limits.tmp"
+    }' "$hist" "$h5hist" > "$out/limits.tmp"
 mv "$out/limits.tmp" "$out/limits"
