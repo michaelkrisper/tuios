@@ -72,7 +72,7 @@ awk -v now="$now" -v used="$pct" -v reset="$reset" -v h5="$h5" -v h5reset="$h5re
         return sprintf("<span foreground=\x27%s\x27>%s</span> %d%%", col, g[int(p / 25 + 0.5) + 1], int(u + 0.5))
     }
     function arrow(proj, mark) {
-        return sprintf(proj >= 100 ? " → ~<span foreground=\x27#f38ba8\x27>%d%%</span>%s" : " → ~%d%%%s", proj, mark)
+        return sprintf(proj >= 100 ? " → <span foreground=\x27#f38ba8\x27>%d%%</span>%s" : " → %d%%%s", proj, mark)
     }
     END {
         day = 86400; week = 7 * day
