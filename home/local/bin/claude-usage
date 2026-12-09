@@ -107,7 +107,7 @@ awk -v now="$now" -v used="$pct" -v reset="$reset" -v h5="$h5" -v h5reset="$h5re
                 proj = int(h5 + rate * left + 0.5)
                 if (proj < 100) s = s arrow(proj, mark)
                 else if (h5 < 100)
-                    s = s sprintf(" → <span foreground=\x27#f38ba8\x27>~%s</span>%s", strftime("%H:%M", now + (100 - h5) / rate), mark)
+                    s = s sprintf(" → <span foreground=\x27#f38ba8\x27>%s</span>%s", strftime("%H:%M", now + (100 - h5) / rate), mark)
             }
             print s "</b>"; exit
         }
