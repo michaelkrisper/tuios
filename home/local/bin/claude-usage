@@ -2,8 +2,9 @@
 # Claude limits for the swaybar, run every 5 min by claude-usage.timer.
 # Asks the account-wide usage endpoint (so usage on other machines counts too),
 # logs every reading and writes $XDG_RUNTIME_DIR/claude-bar/limits as Pango:
-# the 5-hour window (percent and reset time) if the plan has one, else the
-# weekly gauge, percent, and the projected percent at the weekly reset.
+# the 5-hour window (percent and projected percent at its reset) if the plan
+# has one, else the weekly gauge, percent, and the projected percent at the
+# weekly reset.
 # The weekly value is logged either way.
 # The token is the one Claude Code keeps fresh; it is never refreshed here,
 # because refresh tokens rotate and that would log Claude Code out. Expired
@@ -15,6 +16,8 @@
 # first day, when the daily rhythm still dominates the pace, the prior carries
 # it. Without logged weeks the pace alone is used from 1 h on, marked "?" below
 # one day.
+# The 5-hour projection is the window's pace alone (used / elapsed), from
+# 10 min on, marked "?" below 1 h.
 set -eo pipefail
 state=${XDG_STATE_HOME:-$HOME/.local/state}/claude-usage
 out=$XDG_RUNTIME_DIR/claude-bar
@@ -36,15 +39,15 @@ echo "$now $pct $reset" >> "$hist"
 # keep 10 weeks
 awk -v cut=$((now - 70 * 86400)) '$1 >= cut' "$hist" > "$hist.tmp" && mv "$hist.tmp" "$hist"
 
-h5at=
-[ "$h5" != - ] && h5at=$(date -d "@$(( (h5reset + 30) / 60 * 60 ))" +%H:%M)
-
-awk -v now="$now" -v used="$pct" -v reset="$reset" -v h5="$h5" -v h5at="$h5at" '
+awk -v now="$now" -v used="$pct" -v reset="$reset" -v h5="$h5" -v h5reset="$h5reset" '
     $3 < reset { last[$3] = $1; fin[$3] = $2 }
     function gauge(u,   p, col) {
         p = int(u + 0.5); if (p > 100) p = 100
         col = p >= 85 ? "#f38ba8" : p >= 60 ? "#f9e2af" : "#a6e3a1"
         return sprintf("<span foreground=\x27%s\x27>%s</span> %d%%", col, g[int(p / 25 + 0.5) + 1], int(u + 0.5))
+    }
+    function arrow(proj, mark) {
+        return sprintf(proj >= 100 ? " → ~<span foreground=\x27#f38ba8\x27>%d%%</span>%s" : " → ~%d%%%s", proj, mark)
     }
     END {
         day = 86400; week = 7 * day
@@ -54,7 +57,13 @@ awk -v now="$now" -v used="$pct" -v reset="$reset" -v h5="$h5" -v h5at="$h5at" '
         prior = n ? (n % 2 ? v[(n+1)/2] : (v[n/2] + v[n/2+1]) / 2) : -1
 
         split("○ ◔ ◑ ◕ ●", g, " ")
-        if (h5 != "-") { print "<b>" gauge(h5) " (" h5at ")</b>"; exit }
+        if (h5 != "-") {
+            s = "<b>" gauge(h5)
+            e = now - (h5reset - 5 * 3600); left = h5reset - now
+            if (e >= 600 && left > 0)
+                s = s arrow(int(h5 + h5 / e * left + 0.5), e < 3600 ? "?" : "")
+            print s "</b>"; exit
+        }
         s = "<b>" gauge(used)
 
         e = now - (reset - week); left = reset - now; mark = ""
@@ -66,7 +75,7 @@ awk -v now="$now" -v used="$pct" -v reset="$reset" -v h5="$h5" -v h5at="$h5at" '
             } else rate = -1
             if (rate >= 0) {
                 proj = int(used + rate * left + 0.5)
-                s = s sprintf(proj >= 100 ? " → ~<span foreground=\x27#f38ba8\x27>%d%%</span>%s" : " → ~%d%%%s", proj, mark)
+                s = s arrow(proj, mark)
             }
         }
         print s "</b>"
