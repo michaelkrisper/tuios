@@ -10,7 +10,13 @@ log_user() { as_user "$@" 2>&1 | cat; }
 step() { echo "== $*"; }
 
 step pacman
-pacman -Syu --noconfirm
+# Single downloads fail now and then on Wi-Fi; finished ones stay cached.
+status=1
+for try in 1 2 3; do
+    pacman -Syu --noconfirm && { status=0; break; }
+    [ "$try" = 3 ] || sleep 60
+done
+rm -rf /var/cache/pacman/pkg/download-*    # leftovers of aborted downloads
 pacman -Sc --noconfirm >/dev/null          # keep only packages that are installed
 
 step AUR
@@ -48,3 +54,6 @@ log_user /usr/local/bin/re-tools-update
 if ! pacman -Qqo "/usr/lib/modules/$(uname -r)" >/dev/null 2>&1; then
     echo "Kernel aktualisiert -> Neustart noetig"; touch /run/reboot-needed
 fi
+
+# pacman failed -> mark the unit as failed (systemctl --failed).
+exit "$status"

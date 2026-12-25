@@ -244,8 +244,9 @@ recommends updating by hand. This machine updates itself anyway:
 `craft-update`, `uv python upgrade`, `rustup update`, `sdkmanager --update` and
 `re-tools-update` (rea, `pipx upgrade-all`, ilspycmd, the apktool and
 uber-apk-signer jars, a sasquatch rebuild on a new tag).
-Reboots stay manual; after a kernel update the script creates
-`/run/reboot-needed`. Log: `journalctl -u auto-update`.
+`pacman -Syu` is tried up to three times; if it still fails, the unit ends as
+failed (`systemctl --failed`). Reboots stay manual; after a kernel update the
+script creates `/run/reboot-needed`. Log: `journalctl -u auto-update`.
 
 A kernel upgrade normally deletes the running kernel's modules, so nothing new
 (USB storage, a Bluetooth driver) can be loaded until the reboot.
