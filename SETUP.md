@@ -121,9 +121,9 @@ and in the sway config
 font `CaskaydiaMono NFP 10`. 160 columns is the 1280 px logical width of the
 panel at scale 2.
 
-The Claude weekly limit at the left of the status comes from
-`home/local/bin/claude-usage` (to `~/.local/bin`, needs `jq` and `curl`) and its
-user units in `home/config/systemd/user/`:
+The Claude limit at the left of the status comes from `claude-usage`
+(`src/claude-usage.c`, built and installed by the same `make install`, links
+OpenSSL) and its user units in `home/config/systemd/user/`:
 
 ```sh
 systemctl --user enable --now claude-usage.timer

@@ -4,7 +4,7 @@ tuios versions a TTY kiosk setup for a MacBook Pro 11,1 on a barebone Arch Linux
 (until 2026-11 Fedora 44, then named tuios-fedora; that state is in the git history):
 the firmware boots a UKI, tty1 autologin starts sway with `foot --server`, every window
 is a tab in swaybar, and one dependency-free C program, `swaybar-status`, draws the bar
-(tabs plus status). Everything else is config files mirroring the real paths under
+(tabs plus status); `claude-usage` feeds it the Claude limit. Everything else is config files mirroring the real paths under
 `home/` (= `~`) and `system/` (= `/`), plus `packages.txt` (`pacman -Qqe`). `SETUP.md`
 is the reproduction guide; nothing deploys automatically.
 
@@ -14,7 +14,7 @@ is the reproduction guide; nothing deploys automatically.
 make CFLAGS='-O2 -Wall -Wextra -Werror' all   # what CI builds, with gcc and clang
 make test                                     # unit tests in tests/
 make clean && make test CFLAGS='-O2 -Wall -Wextra -Werror -g -fsanitize=address,undefined -fno-sanitize-recover=all'
-make install          # swaybar-status -> ~/.local/bin, then swaymsg reload
+make install          # swaybar-status, claude-usage -> ~/.local/bin, then swaymsg reload
 ```
 
 - CI (`.github/workflows/ci.yml`): job `c` builds and tests with gcc and clang, then
@@ -31,16 +31,20 @@ make install          # swaybar-status -> ~/.local/bin, then swaymsg reload
   through `swaymsg -t send_tick <word>` (`next`, `prev`, `split`, `volume`). Output is
   Pango markup; it writes a line only when the output changed. The Claude limits
   appears while `$XDG_RUNTIME_DIR/claude-bar/limits` exists (5-hour window if the plan has one, else the weekly gauge; written every 5 min
-  by `home/local/bin/claude-usage` via `claude-usage.timer`; inotify triggers a redraw).
+  by `claude-usage` via `claude-usage.timer`; inotify triggers a redraw).
   `--cols N` makes the tab labels share the bar width left free by the status.
   All icons go through `sym()` with one `ICON_SPAN`; the bar font must be the
   proportional Nerd Font variant (`CaskaydiaMono NFP`), or icons overlap the digits.
+- `src/claude-usage.c`: one-shot, asks the usage API over OpenSSL, appends to the
+  history in `~/.local/state/claude-usage/` and renders gauge and projection. The API
+  answers 429 after a few calls in a row; test with a copy of the history
+  (`XDG_STATE_HOME`, `XDG_RUNTIME_DIR`).
 
 ## Conventions
 
 - Code, comments and docs in English; user-facing strings (unit descriptions,
   script output) in German.
-- C: no dependencies beyond libc and kernel headers; the bar avoids stdio streams on
+- C: no dependencies beyond libc and kernel headers (`claude-usage`: plus OpenSSL); the bar avoids stdio streams on
   purpose (open/read/write, own number formatter). Keep it fork-free per tick: the only
   fork is `wpctl get-volume`, run at start and on the `volume` tick.
 - Barebone: add a package or a tuning step only when it is missing in practice or
@@ -50,7 +54,7 @@ make install          # swaybar-status -> ~/.local/bin, then swaymsg reload
 ## Rules and pitfalls
 
 - The live machine runs copies of `home/` and `system/` files, not symlinks into this
-  repo; nothing installs them except `make install` for the bar. A config change here must also be applied at the live path (and vice versa).
+  repo; nothing installs them except `make install` for the two C programs. A config change here must also be applied at the live path (and vice versa).
   The live copies may carry German comments; never copy them over the repo files wholesale.
 - Handle each key in exactly one place (the sway config). On Fedora a key daemon plus
   sway bindings fired two actions per press.

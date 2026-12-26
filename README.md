@@ -31,6 +31,7 @@ Fedora 44; that state lives on in the git history (last Fedora commit
 | | |
 |---|---|
 | `src/swaybar-status.c` | the one bar: tabs (one window per workspace, named after its title, sharing the free width with `--cols`), optional Claude weekly limit, CPU, RAM, network, battery, WLAN, clock — dependency-free C |
+| `src/claude-usage.c` | the Claude limit for the bar: asks the usage API every 5 min, keeps the history, computes the projection — C with OpenSSL, 11 ms CPU per run |
 | `home/config/sway/config` | bar with tabs + status, foot server, touchpad, brightness keys |
 | `home/bash_profile` | tty1 autostart: `exec sway` |
 | `system/etc/` | kernel command line, mkinitcpio (UKI), networkd + wpa_supplicant, autologin, udev, auto-update timer |
@@ -58,7 +59,7 @@ closing the last window of the visible workspace jumps to the previous tab.
 The window title is the working directory (bash `PROMPT_COMMAND`). The Claude
 weekly limit appears only while `$XDG_RUNTIME_DIR/claude-bar/limits` exists;
 inotify on that directory redraws immediately. `claude-usage.timer` (user unit,
-every 5 min) writes it: `home/local/bin/claude-usage` asks the account-wide usage
+every 5 min) writes it: `src/claude-usage.c` asks the account-wide usage
 endpoint with Claude Code's OAuth token, logs each reading to
 `~/.local/state/claude-usage/history.tsv` and renders gauge, percent and
 `→ ~N%`, the projection to the weekly reset. The projection blends this week's
