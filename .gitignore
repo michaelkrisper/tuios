@@ -1,5 +1,7 @@
 swaybar-status
+claude-usage
 test_swaybar_status
+test_claude_usage
 *.tmp
 
 CLAUDE.local.md

@@ -22,6 +22,7 @@ jobs:
       CFLAGS: -O2 -Wall -Wextra -Werror
     steps:
       - uses: actions/checkout@v7
+      - run: sudo apt-get update && sudo apt-get install -y libssl-dev
       - run: make all
       - run: make test
       - name: Tests with sanitizers
@@ -37,7 +38,7 @@ jobs:
         run: |
           shellcheck --version
           shellcheck home/bash_profile system/usr/local/sbin/auto-update.sh \
-            system/usr/local/bin/craft-update system/usr/local/bin/re-tools-update home/local/bin/claude-usage
+            system/usr/local/bin/craft-update system/usr/local/bin/re-tools-update
 
   # Tags every tested commit on main with the next patch version (vX.Y.Z).
   version:
