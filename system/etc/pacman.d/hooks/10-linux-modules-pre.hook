@@ -1,0 +1,13 @@
+# Overrides the hook of the same name from kernel-modules-hook: reflinks on btrfs
+# instead of an rsync copy of 485 MB.
+[Trigger]
+Operation = Install
+Operation = Upgrade
+Type = Path
+Target = usr/lib/modules/*/vmlinuz
+
+[Action]
+Description = Saving Linux kernel modules...
+When = PreTransaction
+Depends = coreutils
+Exec = /bin/sh -c 'KVER="${KVER:-$(uname -r)}"; rm -rf /usr/lib/modules/backup; if test -e "/usr/lib/modules/${KVER}"; then mkdir /usr/lib/modules/backup && cp -a --reflink=auto "/usr/lib/modules/${KVER}" /usr/lib/modules/backup/; fi'
