@@ -253,6 +253,10 @@ A kernel upgrade normally deletes the running kernel's modules, so nothing new
 `kernel-modules-hook` keeps a copy of them; `linux-modules-cleanup.service`
 removes it after the next boot. The copy belongs to no package, which is how
 `auto-update.sh` recognises a pending reboot.
+The package copies with rsync. `system/etc/pacman.d/hooks/` overrides its two
+hooks with `cp --reflink`, and a drop-in lets the cleanup rename instead of copy.
+Measured for 485 MB in 26,000 files: 1.0 s instead of 6-10 s per copy, and the
+cleanup no longer costs 6 s of CPU at boot.
 
 ```sh
 systemctl enable --now auto-update.timer
