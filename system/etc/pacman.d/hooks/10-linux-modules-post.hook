@@ -1,5 +1,5 @@
-# Overrides the hook of the same name from kernel-modules-hook: reflinks on btrfs
-# instead of an rsync copy of 485 MB.
+# Puts the running kernel's modules back. No package owns them any more;
+# linux-modules-cleanup.service deletes them after the reboot.
 [Trigger]
 Operation = Install
 Operation = Upgrade
