@@ -49,7 +49,7 @@ step "Reverse-Engineering-Tools"
 log_user /usr/local/bin/re-tools-update
 
 
-# kernel-modules-hook keeps the running kernel's modules after an upgrade, but
+# The pacman hooks keep the running kernel's modules after an upgrade, but
 # no package owns them any more: that marks a pending reboot.
 if ! pacman -Qqo "/usr/lib/modules/$(uname -r)" >/dev/null 2>&1; then
     echo "Kernel aktualisiert -> Neustart noetig"; touch /run/reboot-needed

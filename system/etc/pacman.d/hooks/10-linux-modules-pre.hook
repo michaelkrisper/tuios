@@ -1,5 +1,5 @@
-# Overrides the hook of the same name from kernel-modules-hook: reflinks on btrfs
-# instead of an rsync copy of 485 MB.
+# An upgrade deletes the running kernel's modules. Keep a copy (reflinks, so it
+# costs 1 s and no space); 10-linux-modules-post.hook puts it back.
 [Trigger]
 Operation = Install
 Operation = Upgrade

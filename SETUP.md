@@ -250,13 +250,13 @@ script creates `/run/reboot-needed`. Log: `journalctl -u auto-update`.
 
 A kernel upgrade normally deletes the running kernel's modules, so nothing new
 (USB storage, a Bluetooth driver) can be loaded until the reboot.
-`kernel-modules-hook` keeps a copy of them; `linux-modules-cleanup.service`
-removes it after the next boot. The copy belongs to no package, which is how
-`auto-update.sh` recognises a pending reboot.
-The package copies with rsync. `system/etc/pacman.d/hooks/` overrides its two
-hooks with `cp --reflink`, and a drop-in lets the cleanup rename instead of copy.
-Measured for 485 MB in 26,000 files: 1.0 s instead of 6-10 s per copy, and the
-cleanup no longer costs 6 s of CPU at boot.
+Two hooks in `system/etc/pacman.d/hooks/` save them before the upgrade and put
+them back afterwards; `linux-modules-cleanup.service` deletes them after the next
+boot. The copy belongs to no package, which is how `auto-update.sh` recognises a
+pending reboot. It also means that reinstalling exactly the running version
+before the reboot needs `pacman --overwrite '/usr/lib/modules/*'`.
+The package `kernel-modules-hook` does the same with rsync: 6-10 s per copy (485 MB
+in 26,000 files) instead of 1 s with `cp --reflink`, and another 6 s of CPU at boot.
 
 ```sh
 systemctl enable --now auto-update.timer

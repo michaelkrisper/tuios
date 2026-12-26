@@ -1,0 +1,11 @@
+[Unit]
+Description=Module frueherer Kernel loeschen
+
+# The first query makes sure that pacman answers at all: otherwise "no owner"
+# would also hit the modules of an installed kernel that is not running.
+[Service]
+Type=oneshot
+ExecStart=/bin/bash -c 'pacman -Qqo /usr/lib/modules >/dev/null && for i in /usr/lib/modules/[0-9]*; do [[ $${i##*/} = "%v" ]] || pacman -Qqo "$$i" &>/dev/null || { echo "$$i"; rm -rf "$$i"; }; done'
+
+[Install]
+WantedBy=multi-user.target

@@ -49,7 +49,6 @@ iw
 jadx
 jdk-openjdk
 jq
-kernel-modules-hook
 lazygit
 linux
 linux-headers
