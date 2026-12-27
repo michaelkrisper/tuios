@@ -51,6 +51,20 @@ Then, inside the new system: `system/etc/fstab`, `hostname`, `locale.conf`
 `mac-de-latin1`), timezone, user `michi` in `wheel`, a sudoers drop-in and
 `passwd -l root`.
 
+8 GB of RAM is not always enough: without swap the OOM killer ended Java and
+Chrome processes. The last `fstab` line expects an 8 GB swapfile in its own
+subvolume:
+
+```sh
+btrfs subvolume create /swap
+chmod 700 /swap
+btrfs filesystem mkswapfile --size 8g --uuid clear /swap/swapfile
+swapon -a
+```
+
+zswap is on by default in the Arch kernel and compresses pages in RAM before
+they reach the SSD, so there is no zram and no extra package.
+
 ## 2. Boot without a boot loader
 
 mkinitcpio builds a unified kernel image directly onto the EFI partition, and
