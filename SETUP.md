@@ -109,6 +109,8 @@ stale nl80211 handle and every scan fails until reboot (or
   without root via logind): F1/F2 display, F5/F6 keyboard. `hid_apple`
   defaults to `fnmode=3`, so they work without Fn.
 - `home/config/foot/foot.ini`, `home/bashrc` (ble.sh + plain prompt), `home/blerc`.
+  `EDITOR` is [cano](https://github.com/michaelkrisper/cano): put its static release
+  binary into `~/.local/bin`.
 
 The bar:
 
