@@ -16,8 +16,8 @@ HISTFILESIZE=200000
 HISTCONTROL=ignoreboth:erasedups
 shopt -s histappend cmdhist checkwinsize
 
-export EDITOR=nano
-export VISUAL=nano
+export EDITOR=cano
+export VISUAL=cano
 
 [[ -r /usr/share/bash-completion/bash_completion ]] && . /usr/share/bash-completion/bash_completion
 
