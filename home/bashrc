@@ -21,6 +21,30 @@ export VISUAL=cano
 
 [[ -r /usr/share/bash-completion/bash_completion ]] && . /usr/share/bash-completion/bash_completion
 
+# cd and Tab ignore case; an exact match wins
+bind 'set completion-ignore-case on'
+cd() {
+    builtin cd "$@" 2>/dev/null && return
+    local dir
+    (( $# == 1 )) && dir=$(_cd_nocase "$1") && builtin cd "$dir" && return
+    builtin cd "$@"
+}
+_cd_nocase() (
+    shopt -s extglob nocaseglob nullglob
+    unset CDPATH
+    IFS=/ read -ra parts <<< "$1"
+    IFS=
+    [[ $1 == /* ]] && builtin cd /
+    for part in "${parts[@]}"; do
+        [[ -z $part ]] && continue
+        builtin cd "./$part" 2>/dev/null && continue
+        printf -v pat '%q@()/' "$part"
+        match=($pat)
+        [[ ${match[0]} ]] && builtin cd "./${match[0]}" 2>/dev/null || exit 1
+    done
+    printf '%s\n' "$PWD"
+)
+
 alias ls='ls --color=auto'
 alias grep='grep --color=auto'
 
