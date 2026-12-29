@@ -1,1 +1,1 @@
-root=UUID=14ff223d-aba6-4514-8093-1f0fe2cdc2c3 rootflags=subvol=/arch rw quiet mem_sleep_default=deep pcie_aspm.policy=powersave i915.enable_psr=2 i915.enable_fbc=1 thunderbolt.hosts_only=1 acpi_osi=!Darwin
+root=PARTUUID=d90800c8-95eb-40ed-ba5d-9b3d186a7ed0 rootfstype=btrfs rootflags=subvol=/arch rootwait rw quiet init=/usr/local/lib/mbp11/early-init mem_sleep_default=deep pcie_aspm.policy=powersave i915.enable_fbc=1 acpi_osi=!Darwin modules_load=i915,mbp11 8250.nr_uarts=0 systemd.gpt_auto=0 lsm=landlock,lockdown,yama

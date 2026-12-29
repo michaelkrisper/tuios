@@ -69,7 +69,7 @@
  	wl_ch_to_chanspec(sme->channel, &join_params, &join_params_size);
  	WL_DBG(("join_param_size %u\n", (unsigned int)join_params_size));
  
-@@ -2197,6 +2243,7 @@
+@@ -2197,10 +2243,13 @@
  			cfg80211_disconnected(ndev, 0, NULL, 0, false, GFP_KERNEL);
  #endif
  			clear_bit(WL_STATUS_CONNECTED, &wl->status);
@@ -77,7 +77,14 @@
  			wl_link_down(wl);
  			wl_init_prof(wl->profile);
  		}
-@@ -2773,6 +2820,8 @@
+-		else if (event == WLC_E_SET_SSID && status == WLC_E_STATUS_NO_NETWORKS) {
++		/* Any failed join ends here, or the supplicant waits 10 s for its timeout. */
++		else if (event == WLC_E_SET_SSID && status != WLC_E_STATUS_SUCCESS) {
++			WL_ERR(("join failed, status %u reason %u\n", status, dtoh32(e->reason)));
+ 			wl_bss_connect_done(wl, ndev, e, data, false);
+ 		}
+ 		else {
+@@ -2773,6 +2822,8 @@
  
  	wl->scan_request = NULL;
  	wl->active_scan = true;

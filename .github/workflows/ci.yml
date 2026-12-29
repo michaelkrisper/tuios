@@ -38,7 +38,8 @@ jobs:
         run: |
           shellcheck --version
           shellcheck home/bash_profile system/usr/local/sbin/auto-update.sh \
-            system/usr/local/bin/craft-update system/usr/local/bin/re-tools-update
+            system/usr/local/bin/craft-update system/usr/local/bin/re-tools-update \
+            src/mbp11/tbt-ssdt.sh system/etc/dkms/broadcom-wl/fast-scan.sh
 
   # Tags every tested commit on main with the next patch version (vX.Y.Z).
   version:

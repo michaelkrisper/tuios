@@ -65,19 +65,18 @@ swapon -a
 zswap is on by default in the Arch kernel and compresses pages in RAM before
 they reach the SSD, so there is no zram and no extra package.
 
-## 2. Boot without a boot loader
+## 2. Boot without a boot loader and without an initrd
 
 mkinitcpio builds a unified kernel image directly onto the EFI partition, and
-the firmware starts it:
+the firmware starts it. AHCI, SCSI disk and btrfs are built into the Arch
+kernel, so there is no init in the image: the kernel mounts the root itself.
 
 - `system/etc/mkinitcpio.d/linux.preset`: only the `default` preset, written
   as `/efi/EFI/arch/linux.efi`.
-- `system/etc/kernel/cmdline`: root subvolume plus the power options carried
-  over from Fedora (`mem_sleep_default=deep`, `pcie_aspm.policy=powersave`,
-  PSR/FBC, `thunderbolt.hosts_only=1`, `acpi_osi=!Darwin`).
-- `system/etc/mkinitcpio.conf`: the default hooks without `fsck`. btrfs has
-  no fsck helper, and with the hook mkinitcpio ends every build with "errors
-  were encountered".
+- `system/etc/mkinitcpio.conf`: only the microcode and the ACPI table below.
+- `system/etc/kernel/cmdline`: `root=PARTUUID=` (without an initrd nobody can
+  resolve a filesystem UUID), `init=` for `early-init`, power options, and `lsm=`
+  without `bpf`, for which systemd would load a BPF program at boot (75 ms).
 
 ```sh
 mkinitcpio -P
@@ -85,11 +84,85 @@ efibootmgr -c -d /dev/sda -p 1 -L Arch -l '\EFI\arch\linux.efi'
 ```
 
 Holding Alt at power-on brings up the Mac boot picker if something goes wrong.
-After an NVRAM reset the firmware forgets the `Arch` entry and starts
-`\EFI\BOOT\BOOTX64.EFI`, so that file is a copy of the UKI.
-`system/etc/systemd/system/uki-fallback.{path,service}` keep it current: the
-path unit watches `linux.efi` and the service copies it after every
-mkinitcpio run (`systemctl enable --now uki-fallback.path`).
+"EFI Boot" there is `\EFI\BOOT\BOOTX64.EFI`, which the firmware also starts after
+an NVRAM reset. `linux-modules-cleanup.service` copies the image there once a
+new kernel has booted, so it is always one that worked.
+
+`efibootmgr` needs `mount -t efivarfs efivarfs /sys/firmware/efi/efivars` first:
+`early-init` covers that directory, because reading the variables takes 0.4 s at
+boot and 0.9 s at every resume.
+
+### Apple's fixed waits
+
+| seconds | before | now |
+|---|---|---|
+| firmware | 8.7 | 8.8 |
+| kernel and initrd | 7.1 | 0.8 |
+| systemd | 3.6 | 2.1 |
+| kernel start to the first Claude process | not measured | 2.8 |
+| awake for one suspend and resume | 18.8 | 1.5 |
+| WLAN back after the resume | 3.3 | 0.2-0.5 |
+
+Most of it was not work but `Sleep()` in Apple's ACPI tables:
+
+- Thunderbolt: 2 s at boot, 2 s at resume, 9 s before suspend and power-off, plus
+  2 s of link retraining by the kernel. `src/mbp11/tbt-ssdt.sh` builds a
+  replacement for that one table from the machine's own (needs `iasl` from
+  `acpica`; Apple's code stays out of this repo). Thunderbolt devices do not work
+  with it; the ports' DisplayPort side is untested.
+- Kernel module `src/mbp11/mbp11.c`: cuts the power of the camera with Apple's own
+  ACPI method, puts both audio controllers to D3, takes CPUs 1-3 offline before
+  suspend (starting the second core inside the resume path took up to 5 s) and
+  has the SMC switch off the WLAN card during standby. It also sets the panel's
+  "max bpc" to 8: the kernel starts with 12, wlroots sets 8, and that change alone
+  cost a full modeset, 1.3 s of black screen.
+- `src/mbp11/noftrace.c`: loading i915 took 0.7 s, nearly all of it for registering
+  its 6263 functions with ftrace. The DKMS package builds a copy of the stock
+  module without that list: 0.08 s.
+
+```sh
+src/mbp11/tbt-ssdt.sh                          # before the first mkinitcpio -P
+mkdir -p /usr/src/mbp11-1.0
+cp src/mbp11/{Makefile,dkms.conf,*.c} /usr/src/mbp11-1.0/
+cp system/usr/share/dkms/modules_to_force_install/mbp11 /usr/share/dkms/modules_to_force_install/
+dkms install mbp11/1.0
+```
+
+The file in `modules_to_force_install` lets DKMS replace the kernel's i915, which
+has no version of its own. Back to the stock one: `dkms remove mbp11/1.0 --all`.
+
+### early-init and masks
+
+`src/early-init.c` runs as `init=` and hands over to systemd at once. In the
+background it loads i915 and reads the files on the way to the first prompt
+(`system/usr/local/lib/mbp11/readahead`), with one request at a time per reader:
+a full SSD queue delayed every small read from 0.2 to 6-10 ms. It also mounts `/home` and
+`/tmp`; device and subvolume are compiled in.
+
+```sh
+make early-init
+sudo install -Dm755 early-init /usr/local/lib/mbp11/early-init
+sudo install -m644 system/usr/local/lib/mbp11/readahead /usr/local/lib/mbp11/
+```
+
+Masked, because each does nothing here or repeats what a pacman hook has done:
+
+```sh
+systemctl mask ldconfig systemd-{hwdb-update,journal-catalog-update,network-generator,sysusers} \
+    systemd-{tmpfiles-setup-dev-early,udev-load-credentials,update-done} \
+    systemd-userdbd.{socket,service} systemd-userdb-load-credentials
+cd /etc/systemd
+mkdir -p system-generators user-generators system-environment-generators
+ln -s /dev/null system-generators/podman-system-generator
+ln -s /dev/null system-generators/systemd-imds-generator
+ln -s /dev/null system-generators/systemd-tpm2-generator
+ln -s /dev/null user-generators/podman-user-generator
+ln -s /dev/null system-environment-generators/10-arch    # see system.conf.d/path.conf
+systemctl disable bluetooth systemd-timesyncd
+systemctl enable bluetooth.timer systemd-timesyncd.timer    # 8 s after boot
+```
+
+Without the podman generators, Quadlet files are ignored.
 
 ## 3. Network
 
@@ -105,9 +178,15 @@ mkinitcpio run (`systemctl enable --now uki-fallback.path`).
   home SSID (reserved at the router), `IgnoreCarrierLoss=yes`, so the address
   survives suspend and no DHCP round trip follows the resume.
 - `system/etc/systemd/network/25-wlan.network`: DHCP for every other SSID.
+- `system/etc/dkms/broadcom-wl.conf` and `broadcom-wl/`: DKMS patches `wl` before
+  every build. The stock driver scans both bands (3-4 s) whatever is asked for; the
+  first scan now only looks at the channel where the access point was, or at
+  `first_channel` from `system/etc/modprobe.d/mbp11.conf` after booting. A failed
+  join is reported at once instead of after a 10 s timeout. If the patch no longer
+  fits, the module is built without it.
 
 ```sh
-systemctl enable systemd-networkd systemd-resolved systemd-timesyncd wpa_supplicant@wlp3s0
+systemctl enable systemd-networkd systemd-resolved wpa_supplicant@wlp3s0
 ```
 
 Never `modprobe -r wl` to test something: `wpa_supplicant` keeps running with a
@@ -116,8 +195,18 @@ stale nl80211 handle and every scan fails until reboot (or
 
 ## 4. Session
 
-- `system/etc/systemd/system/getty@tty1.service.d/autologin.conf`: autologin.
-- `home/bash_profile`: on tty1 `exec sway`, unless `~/.no-sway` exists.
+- `system/etc/systemd/system/kiosk.service`: starts sway on tty1 without getty, login
+  or shell in between, as soon as logind and the graphics driver are there; the
+  other services come up meanwhile. It needs `system/etc/pam.d/kiosk`,
+  `system/etc/udev/rules.d/84-screen.rules` and the `early.conf` drop-ins next to it.
+  Output: `journalctl -t sway`. With `~/.no-sway` it stays off (then Ctrl+Alt+F2);
+  if sway keeps failing, a normal login appears on tty1.
+
+  ```sh
+  systemctl disable getty@tty1
+  systemctl enable kiosk
+  ```
+
 - `home/config/sway/config`: `foot --server`, first window runs Claude Code,
   every window a tab. Brightness keys go through `brightnessctl` (works
   without root via logind): F1/F2 display, F5/F6 keyboard. `hid_apple`
@@ -168,8 +257,10 @@ What was measured and left out:
   under load by itself.
 
 Kept: `system/etc/udev/rules.d/81-wlan-powersave.rules` (power save survives
-suspend, tested) and `system/etc/modprobe.d/no-audio.conf` (no audio at all).
-The FaceTime camera has no driver on Arch, so it is off as well.
+suspend, tested), `system/etc/modprobe.d/no-audio.conf` (no audio at all),
+`82-card-reader-off.rules` (its re-enumeration delayed the resume by 2.3 s) and
+`83-wakeup.rules` (only lid, keyboard and power button end the standby). Camera,
+audio and, in standby, the WLAN card have no power at all (section 2).
 
 Measuring pitfall: while Claude Code runs a tool its spinner redraws ~13 times
 a second and the draw rises to ~9.4 W (package C6 29 % instead of 91 %). Measure

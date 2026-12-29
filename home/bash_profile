@@ -1,7 +1,3 @@
 # shellcheck shell=bash
-[[ -f ~/.bashrc ]] && . ~/.bashrc
 
-# tty1: start sway, with Claude Code in foot. Disable: touch ~/.no-sway
-if [ "$(tty)" = /dev/tty1 ] && [ -z "$WAYLAND_DISPLAY" ] && [ ! -e ~/.no-sway ]; then
-    exec sway
-fi
+[[ -f ~/.bashrc ]] && . ~/.bashrc

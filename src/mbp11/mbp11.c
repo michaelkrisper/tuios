@@ -7,6 +7,9 @@
  * powers it up again. CMPE(0) is Apple's own method for cutting its power.
  * Audio: without a driver both HDA controllers stay in D0; D3 runs _PS3,
  * which switches off the codec's supply.
+ * WLAN: only macOS has the SMC cut the card's supply in S3. Here a device
+ * between card and root port in the suspend order does it.
+ * Panel: the first frame keeps the firmware's mode instead of a black screen.
  * CPUs: the second core takes seconds to come up inside the resume path but
  * only milliseconds in the running system.
  */
@@ -14,11 +17,16 @@
 
 #include <linux/acpi.h>
 #include <linux/cpu.h>
+#include <linux/delay.h>
 #include <linux/dmi.h>
 #include <linux/module.h>
 #include <linux/pci.h>
+#include <linux/platform_device.h>
 #include <linux/suspend.h>
 #include <linux/workqueue.h>
+#include <drm/drm_connector.h>
+#include <drm/drm_device.h>
+#include <drm/drm_modeset_lock.h>
 
 static struct cpumask parked;
 
@@ -58,6 +66,113 @@ static void camera_off(void)
 	status = acpi_execute_simple_method(NULL, "\\_SB.PCI0.RP02.CMRA.CMPE", 0);
 	if (ACPI_FAILURE(status))
 		pr_warn("camera: %s\n", acpi_format_exception(status));
+}
+
+/*
+ * The panel has 8 bits per colour, but the "max bpc" property starts at 12.
+ * wlroots sets it to 8, and changing it takes a full modeset: 1.3 s. So start
+ * with 8. Needs i915 to be loaded first.
+ */
+static void panel_bpc(void)
+{
+	struct pci_dev *gpu = pci_get_domain_bus_and_slot(0, 0, PCI_DEVFN(2, 0));
+	struct drm_connector_list_iter iter;
+	struct drm_connector *connector;
+	struct drm_device *drm;
+
+	if (!gpu)
+		return;
+	device_lock(&gpu->dev);
+	drm = pci_get_drvdata(gpu);
+	if (drm && gpu->dev.driver && !strcmp(gpu->dev.driver->name, "i915")) {
+		drm_modeset_lock(&drm->mode_config.connection_mutex, NULL);
+		drm_connector_list_iter_begin(drm, &iter);
+		drm_for_each_connector_iter(connector, &iter)
+			if (connector->connector_type == DRM_MODE_CONNECTOR_eDP)
+				connector->state->max_requested_bpc = 8;
+		drm_connector_list_iter_end(&iter);
+		drm_modeset_unlock(&drm->mode_config.connection_mutex);
+	}
+	device_unlock(&gpu->dev);
+	pci_dev_put(gpu);
+}
+
+#define EC_POWER	0x03
+#define EC_POWER_WLAN	BIT(3)	/* APWC in the DSDT */
+
+static struct pci_dev *wlan_card, *wlan_port;
+static struct platform_device *wlan_switch;
+
+static int wlan_power(bool on)
+{
+	u8 reg;
+	int err = ec_read(EC_POWER, &reg);
+
+	return err ?: ec_write(EC_POWER, on ? reg | EC_POWER_WLAN : reg & ~EC_POWER_WLAN);
+}
+
+static int wlan_suspend(struct device *dev)
+{
+	pcie_capability_set_word(wlan_port, PCI_EXP_LNKCTL, PCI_EXP_LNKCTL_LD);
+	wlan_power(false);
+	return 0;
+}
+
+/* The SMC switches the card on by itself at wake-up, but not after an aborted suspend. */
+static int wlan_resume(struct device *dev)
+{
+	int ms;
+	u32 id;
+
+	wlan_power(true);
+	pcie_capability_clear_word(wlan_port, PCI_EXP_LNKCTL, PCI_EXP_LNKCTL_LD);
+	for (ms = 0; ms < 1500; ms += 5) {
+		if (!pci_bus_read_config_dword(wlan_card->bus, wlan_card->devfn, 0, &id) &&
+		    id == (wlan_card->vendor | wlan_card->device << 16))
+			return 0;
+		msleep(5);
+	}
+	pci_warn(wlan_card, "no answer after power-on\n");
+	return 0;
+}
+
+static const struct dev_pm_ops wlan_pm = {
+	NOIRQ_SYSTEM_SLEEP_PM_OPS(wlan_suspend, wlan_resume)
+};
+static struct platform_driver wlan_driver = {
+	.driver = { .name = "mbp11-wlan", .pm = &wlan_pm },
+};
+
+static void wlan_switch_remove(void)
+{
+	if (wlan_switch) {
+		platform_device_unregister(wlan_switch);
+		platform_driver_unregister(&wlan_driver);
+	}
+	pci_dev_put(wlan_port);
+	pci_dev_put(wlan_card);
+}
+
+static void wlan_switch_add(void)
+{
+	struct platform_device *pdev;
+
+	wlan_card = pci_get_device(0x14e4, 0x43a0, NULL);
+	if (!wlan_card)
+		return;
+	wlan_port = pci_dev_get(pci_upstream_bridge(wlan_card));
+	pdev = platform_device_register_simple("mbp11-wlan", PLATFORM_DEVID_NONE, NULL, 0);
+	if (IS_ERR(pdev))
+		return;
+	/* The driver only comes with both links: without them the order is wrong. */
+	if (!device_link_add(&pdev->dev, &wlan_port->dev, DL_FLAG_STATELESS) ||
+	    !device_link_add(&wlan_card->dev, &pdev->dev, DL_FLAG_STATELESS) ||
+	    platform_driver_register(&wlan_driver)) {
+		pr_warn("WLAN: supply stays on in S3\n");
+		platform_device_unregister(pdev);
+		return;
+	}
+	wlan_switch = pdev;
 }
 
 static void unpark_cpus(void)
@@ -123,12 +238,15 @@ static int __init mbp11_init(void)
 		unregister_pm_notifier(&prepare_nb);
 		return err;
 	}
+	panel_bpc();
+	wlan_switch_add();
 	schedule_work(&wake_work);
 	return 0;
 }
 
 static void __exit mbp11_exit(void)
 {
+	wlan_switch_remove();
 	unregister_pm_notifier(&prepare_nb);
 	unregister_pm_notifier(&post_nb);
 	flush_work(&wake_work);

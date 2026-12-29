@@ -1,0 +1,2 @@
+# dev-screen.device: the real driver, not the firmware framebuffer before it
+SUBSYSTEM=="drm", KERNEL=="card[0-9]", DRIVERS=="i915", TAG+="systemd", ENV{SYSTEMD_ALIAS}+="/dev/screen"

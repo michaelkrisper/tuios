@@ -1,0 +1,9 @@
+[Unit]
+Description=Zeitabgleich erst nach der Sitzung starten
+
+# The service itself stays disabled: sysinit.target would wait for it.
+[Timer]
+OnBootSec=8
+
+[Install]
+WantedBy=timers.target

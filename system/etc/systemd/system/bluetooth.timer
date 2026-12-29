@@ -1,0 +1,9 @@
+[Unit]
+Description=Bluetooth erst nach der Sitzung starten
+
+# bluetooth.service itself stays disabled: during boot it competes with sway.
+[Timer]
+OnBootSec=8
+
+[Install]
+WantedBy=timers.target

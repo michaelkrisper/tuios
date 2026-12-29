@@ -11,7 +11,9 @@ tabs, `foot --server`, Claude Code in the first terminal, and one
 dependency-free C program for the bar.
 
 The machine boots a unified kernel image straight from the firmware (no boot
-loader), logs in on tty1 and starts sway, whose first window runs Claude Code.
+loader, no initrd) and starts sway on tty1 without a login, whose first window runs
+Claude Code: 2.8 s after the kernel starts. The fixed waits in Apple's ACPI tables
+are patched out, and a resume takes 0.7 s.
 Every window gets its own sway workspace, and the workspace buttons in swaybar
 act as tabs that share the bar's width next to the status line. Networking is
 `wpa_supplicant` plus `systemd-networkd`; there is no desktop, no
@@ -33,8 +35,9 @@ Fedora 44; that state lives on in the git history (last Fedora commit
 | `src/swaybar-status.c` | the one bar: tabs (one window per workspace, named after its title, sharing the free width with `--cols`), optional Claude weekly limit, CPU, RAM, network, battery, WLAN, clock — dependency-free C |
 | `src/claude-usage.c` | the Claude limit for the bar: asks the usage API every 5 min, keeps the history, computes the projection — C with OpenSSL, 11 ms CPU per run |
 | `home/config/sway/config` | bar with tabs + status, foot server, touchpad, brightness keys |
-| `home/bash_profile` | tty1 autostart: `exec sway` |
-| `system/etc/` | kernel command line, mkinitcpio (UKI), networkd + wpa_supplicant, autologin, udev, auto-update timer |
+| `src/early-init.c` | runs before systemd: mounts, loads the graphics driver, reads ahead what the session needs |
+| `src/mbp11/` | kernel module and ACPI patch for this model: unused hardware without power, no fixed waits |
+| `system/etc/` | kernel command line, mkinitcpio (UKI), networkd + wpa_supplicant, kiosk session, udev, auto-update timer |
 | `system/usr/local/` | `auto-update.sh` (pacman, AUR Chrome, Craft apps, Python, Rust, Android SDK) and `craft-update` |
 | `packages.txt` | explicitly installed packages (`pacman -Qqe`) |
 | `home/`, `system/` | every other config the machine runs, mirroring `~` and `/` |

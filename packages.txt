@@ -55,6 +55,7 @@ jadx
 jdk-openjdk
 jq
 lazygit
+libva-intel-driver
 linux
 linux-headers
 lld
