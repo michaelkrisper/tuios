@@ -5,6 +5,11 @@
 export PATH="$HOME/.local/bin:$PATH"
 export REA_JADX_MCP_JAR="$HOME/.local/share/rea/android/jadx-headless-mcp-0.8.0-all.jar"
 
+export EDITOR=cano
+export VISUAL=cano
+# ssh-agent runs as a user service (key has a passphrase: ssh-add once per boot)
+export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
+
 # If not running interactively, don't do anything
 [[ $- != *i* ]] && return
 
@@ -15,9 +20,6 @@ HISTSIZE=100000
 HISTFILESIZE=200000
 HISTCONTROL=ignoreboth:erasedups
 shopt -s histappend cmdhist checkwinsize
-
-export EDITOR=cano
-export VISUAL=cano
 
 [[ -r /usr/share/bash-completion/bash_completion ]] && . /usr/share/bash-completion/bash_completion
 
@@ -49,8 +51,5 @@ alias ls='ls --color=auto'
 alias grep='grep --color=auto'
 
 PS1='\[\e[2m\]\w\[\e[0m\] \$ '
-
-# ssh-agent runs as a user service (key has a passphrase: ssh-add once per boot)
-export SSH_AUTH_SOCK="$XDG_RUNTIME_DIR/ssh-agent.socket"
 
 [[ ${BLE_VERSION-} ]] && ble-attach

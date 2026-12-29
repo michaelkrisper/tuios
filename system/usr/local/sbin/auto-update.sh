@@ -13,7 +13,9 @@ step pacman
 # Single downloads fail now and then on Wi-Fi; finished ones stay cached.
 status=1
 for try in 1 2 3; do
-    pacman -Syu --noconfirm && { status=0; break; }
+    # A power-off in the middle would leave the running kernel without modules.
+    systemd-inhibit --what=shutdown --who=auto-update --why="Pakete werden aktualisiert" \
+        pacman -Syu --noconfirm && { status=0; break; }
     [ "$try" = 3 ] || sleep 60
 done
 rm -rf /var/cache/pacman/pkg/download-*    # leftovers of aborted downloads

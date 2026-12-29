@@ -1,0 +1,156 @@
+--- a/src/wl/sys/wl_cfg80211_hybrid.c
++++ b/src/wl/sys/wl_cfg80211_hybrid.c
+@@ -540,6 +540,49 @@
+ 	return 0;
+ }
+ 
++static int first_channel;
++module_param(first_channel, int, 0444);
++MODULE_PARM_DESC(first_channel, "Scan only this channel first after loading");
++
++/*
++ * Without a channel list the core scans both bands, 3-4 s, whatever was asked
++ * for. The first scan after losing the connection only looks where the AP was;
++ * if it has moved, the next one covers all requested channels.
++ * Returns the parameter length for WLC_SCAN.
++ */
++static size_t
++wl_scan_set_channels(struct wl_cfg80211_priv *wl, struct cfg80211_scan_request *request)
++{
++	struct wl_cfg80211_scan_req *sr = wl_to_sr(wl);
++	u32 i, n = 0;
++
++	BUILD_BUG_ON(WL_SCAN_PARAMS_FIXED_SIZE != 64);
++
++	memcpy(&sr->bssid, &ether_bcast, ETHER_ADDR_LEN);
++	sr->bss_type = 2;	/* any */
++	sr->scan_type = 0;
++	sr->nprobes = htod32(-1);
++	sr->active_time = htod32(-1);
++	sr->passive_time = htod32(-1);
++	sr->home_time = htod32(-1);
++
++	if (wl->fast_chan && !test_bit(WL_STATUS_CONNECTED, &wl->status)) {
++		sr->channel_list[n++] = htodchanspec(wl->fast_chan);
++		sr->nprobes = htod32(3);
++		sr->active_time = htod32(80);
++	} else if (request->n_channels <= WL_SCAN_CHAN_MAX) {
++		for (i = 0; i < request->n_channels; i++) {
++			u32 ch = ieee80211_frequency_to_channel(request->channels[i]->center_freq);
++
++			sr->channel_list[n++] = htodchanspec(CH20MHZ_CHSPEC(ch));
++		}
++	}
++	wl->fast_chan = 0;
++	sr->channel_num = htod32(n);
++
++	return n ? WL_SCAN_PARAMS_FIXED_SIZE + n * sizeof(chanspec_t) : sizeof(sr->ssid);
++}
++
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(3, 6, 0)
+ static s32
+ wl_cfg80211_scan(struct wiphy *wiphy,
+@@ -591,7 +634,7 @@
+ 		WL_ERR(("WLC_SET_PASSIVE_SCAN error (%d)\n", err));
+ 		goto scan_out;
+ 	}
+-	err = wl_dev_ioctl(ndev, WLC_SCAN, &sr->ssid, sizeof(sr->ssid));
++	err = wl_dev_ioctl(ndev, WLC_SCAN, sr, wl_scan_set_channels(wl, request));
+ 	if (err) {
+ 		if (err == -EBUSY) {
+ 			WL_INF(("system busy : scan for \"%s\" "
+@@ -1084,6 +1127,9 @@
+ 	memcpy(wl->profile->ssid.SSID, &join_params.ssid.SSID, join_params.ssid.SSID_len);
+ 	wl->profile->ssid.SSID_len = join_params.ssid.SSID_len;
+ 
++	if (sme->channel)
++		wl->last_chan = CH20MHZ_CHSPEC(ieee80211_frequency_to_channel(sme->channel->center_freq));
++
+ 	wl_ch_to_chanspec(sme->channel, &join_params, &join_params_size);
+ 	WL_DBG(("join_param_size %u\n", (unsigned int)join_params_size));
+ 
+@@ -2197,10 +2243,13 @@
+ 			cfg80211_disconnected(ndev, 0, NULL, 0, false, GFP_KERNEL);
+ #endif
+ 			clear_bit(WL_STATUS_CONNECTED, &wl->status);
++			wl->fast_chan = wl->last_chan;
+ 			wl_link_down(wl);
+ 			wl_init_prof(wl->profile);
+ 		}
+-		else if (event == WLC_E_SET_SSID && status == WLC_E_STATUS_NO_NETWORKS) {
++		/* Any failed join ends here, or the supplicant waits 10 s for its timeout. */
++		else if (event == WLC_E_SET_SSID && status != WLC_E_STATUS_SUCCESS) {
++			WL_ERR(("join failed, status %u reason %u\n", status, dtoh32(e->reason)));
+ 			wl_bss_connect_done(wl, ndev, e, data, false);
+ 		}
+ 		else {
+@@ -2492,7 +2541,7 @@
+ 		.resp_ie_len = conn_info->resp_ie_len,
+ 	};
+ #endif
+-	s32 err = 0;
++	s32 chanspec, err = 0;
+ 
+ 	err = wl_get_assoc_ies(wl);
+ 	if (err)
+@@ -2518,6 +2567,8 @@
+ #endif
+ 			GFP_KERNEL);
+ 	WL_DBG(("Report roaming result\n"));
++	if (!wl_dev_intvar_get(ndev, "chanspec", &chanspec))
++		wl->last_chan = CH20MHZ_CHSPEC(wf_chspec_ctlchan(chanspec));
+ 
+ 	set_bit(WL_STATUS_CONNECTED, &wl->status);
+ 
+@@ -2556,7 +2607,8 @@
+ 
+ 		WL_DBG(("Reporting BSS network join result \"%s\"\n",
+ 			wl->profile->ssid.SSID));
+-		cfg80211_connect_result(ndev, (u8 *)&wl->bssid,	conn_info->req_ie,
++		/* wl->bssid is still the last AP that worked; blame the one that was asked for. */
++		cfg80211_connect_result(ndev, completed ? (u8 *)&wl->bssid : wl->profile->bssid, conn_info->req_ie,
+ 		    conn_info->req_ie_len, conn_info->resp_ie, conn_info->resp_ie_len,
+ 		    completed ? WLAN_STATUS_SUCCESS : WLAN_STATUS_AUTH_TIMEOUT,	GFP_KERNEL);
+ 		WL_DBG(("Connection %s\n", completed ? "Succeeded" : "FAILed"));
+@@ -2773,6 +2825,8 @@
+ 
+ 	wl->scan_request = NULL;
+ 	wl->active_scan = true;
++	if (first_channel > 0)
++		wl->fast_chan = CH20MHZ_CHSPEC(first_channel);
+ 	wl_init_eq(wl);
+ 	err = wl_init_priv_mem(wl);
+ 	if (err)
+--- a/src/wl/sys/wl_cfg80211_hybrid.h
++++ b/src/wl/sys/wl_cfg80211_hybrid.h
+@@ -129,9 +129,21 @@
+ 	u8 frame_buf[1];
+ };
+ 
++/* Broadcom's wl_scan_params_t (missing in wlioctl.h); WLC_SCAN takes it instead of a bare SSID. */
++#define WL_SCAN_CHAN_MAX	64
+ struct wl_cfg80211_scan_req {
+ 	struct wlc_ssid ssid;
++	struct ether_addr bssid;
++	s8 bss_type;
++	u8 scan_type;
++	s32 nprobes;
++	s32 active_time;
++	s32 passive_time;
++	s32 home_time;
++	s32 channel_num;
++	chanspec_t channel_list[WL_SCAN_CHAN_MAX];
+ };
++#define WL_SCAN_PARAMS_FIXED_SIZE	offsetof(struct wl_cfg80211_scan_req, channel_list)
+ 
+ struct wl_cfg80211_ie {
+ 	u16 offset;
+@@ -196,6 +208,8 @@
+ 	bool active_scan;	
+ 	bool passive;	
+ 	bool offloads;	
++	chanspec_t last_chan;	/* channel of the current or last connection */
++	chanspec_t fast_chan;	/* scan only this channel next time, 0 = off */
+ 	u8 *ioctl_buf;	
+ 	u8 *extra_buf;	
+ 	u8 ci[0] __attribute__ ((__aligned__(NETDEV_ALIGN)));

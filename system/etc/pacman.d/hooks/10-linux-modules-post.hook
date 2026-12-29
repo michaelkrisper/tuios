@@ -1,4 +1,5 @@
-# Puts the running kernel's modules back. No package owns them any more;
+# Puts the running kernel's modules back, unless the same version was reinstalled:
+# old DKMS modules among new ones confuse DKMS. No package owns them any more;
 # linux-modules-cleanup.service deletes them after the reboot.
 [Trigger]
 Operation = Install
@@ -10,4 +11,4 @@ Target = usr/lib/modules/*/vmlinuz
 Description = Restoring Linux kernel modules...
 When = PostTransaction
 Depends = coreutils
-Exec = /bin/sh -c 'KVER="${KVER:-$(uname -r)}"; if test -e "/usr/lib/modules/backup/${KVER}"; then cp -a --reflink=auto --update=none "/usr/lib/modules/backup/${KVER}" /usr/lib/modules/; fi; rm -rf /usr/lib/modules/backup'
+Exec = /bin/sh -c 'KVER="${KVER:-$(uname -r)}"; cd /usr/lib/modules || exit; if test -e "$KVER/vmlinuz"; then mv "backup/$KVER" backup/new; elif test -e "backup/$KVER"; then rm -rf "$KVER"; mv "backup/$KVER" .; fi; rm -rf backup'

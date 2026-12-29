@@ -1,0 +1,38 @@
+# The session on tty1. It needs logind, the screen and /home, nothing else: network,
+# journal and the other services come up while it is already running.
+[Unit]
+Description=Sway auf tty1
+DefaultDependencies=no
+Wants=systemd-logind.service user@1000.service dev-screen.device
+After=systemd-logind.service dev-screen.device getty@tty1.service
+RequiresMountsFor=/home/michi /tmp
+Conflicts=getty@tty1.service rescue.service shutdown.target
+Before=rescue.service shutdown.target
+IgnoreOnIsolate=yes
+# For a plain login instead: touch ~/.no-sway, then Ctrl+Alt+F2.
+ConditionPathExists=!/home/michi/.no-sway
+OnFailure=getty@tty1.service
+
+[Service]
+User=michi
+PAMName=kiosk
+WorkingDirectory=~
+# No login shell in between: every terminal starts its own.
+Environment=PATH=/home/michi/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/bin
+# pam_systemd sets it only for sessions that bring their own user manager.
+Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
+ExecStart=/usr/bin/sway
+StandardInput=tty
+StandardOutput=journal
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+UtmpIdentifier=tty1
+UtmpMode=user
+SendSIGHUP=yes
+Restart=always
+RestartSec=0
+
+[Install]
+WantedBy=multi-user.target

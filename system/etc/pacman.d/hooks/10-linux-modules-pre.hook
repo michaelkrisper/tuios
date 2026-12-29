@@ -1,5 +1,6 @@
 # An upgrade deletes the running kernel's modules. Keep a copy (reflinks, so it
-# costs 1 s and no space); 10-linux-modules-post.hook puts it back.
+# costs 1 s and no space); 10-linux-modules-post.hook puts it back. It gets its
+# name when it is complete: early-init restores it if the power fails.
 [Trigger]
 Operation = Install
 Operation = Upgrade
@@ -10,4 +11,4 @@ Target = usr/lib/modules/*/vmlinuz
 Description = Saving Linux kernel modules...
 When = PreTransaction
 Depends = coreutils
-Exec = /bin/sh -c 'KVER="${KVER:-$(uname -r)}"; rm -rf /usr/lib/modules/backup; if test -e "/usr/lib/modules/${KVER}"; then mkdir /usr/lib/modules/backup && cp -a --reflink=auto "/usr/lib/modules/${KVER}" /usr/lib/modules/backup/; fi'
+Exec = /bin/sh -c 'KVER="${KVER:-$(uname -r)}"; cd /usr/lib/modules || exit; rm -rf backup; if test -e "$KVER"; then mkdir backup && cp -a --reflink=auto "$KVER" backup/new && mv backup/new "backup/$KVER"; fi'

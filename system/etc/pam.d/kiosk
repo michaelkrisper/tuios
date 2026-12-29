@@ -1,0 +1,11 @@
+#%PAM-1.0
+# kiosk.service: nobody logs in, so there is nothing to check. "early" does not
+# wait for the end of the boot, "light" not for the user manager.
+auth      required  pam_permit.so
+account   required  pam_permit.so
+session   optional  pam_loginuid.so
+session   optional  pam_keyinit.so force revoke
+session   required  pam_limits.so
+session   optional  pam_umask.so
+session   required  pam_systemd.so class=user-early-light
+session   required  pam_env.so

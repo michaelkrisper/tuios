@@ -1,5 +1,6 @@
 swaybar-status
 claude-usage
+/early-init
 test_swaybar_status
 test_claude_usage
 *.tmp

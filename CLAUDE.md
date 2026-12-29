@@ -2,7 +2,7 @@
 
 tuios versions a TTY kiosk setup for a MacBook Pro 11,1 on a barebone Arch Linux
 (until 2026-11 Fedora 44, then named tuios-fedora; that state is in the git history):
-the firmware boots a UKI, tty1 autologin starts sway with `foot --server`, every window
+the firmware boots a UKI, `kiosk.service` starts sway with `foot --server` on tty1, every window
 is a tab in swaybar, and one dependency-free C program, `swaybar-status`, draws the bar
 (tabs plus status); `claude-usage` feeds it the Claude limit. Everything else is config files mirroring the real paths under
 `home/` (= `~`) and `system/` (= `/`), plus `packages.txt` (`pacman -Qqe`). `SETUP.md`
@@ -39,6 +39,12 @@ make install          # swaybar-status, claude-usage -> ~/.local/bin, then swaym
   history in `~/.local/state/claude-usage/` and renders gauge and projection. The API
   answers 429 after a few calls in a row; test with a copy of the history
   (`XDG_STATE_HOME`, `XDG_RUNTIME_DIR`).
+
+- `src/early-init.c`: `init=` on the kernel command line, installed by hand as root (SETUP.md
+  section 2), not by `make install`. A mistake here or in `src/mbp11/` can cost the boot: keep a
+  second boot image and test in a VM first.
+- `src/mbp11/`: DKMS package for this model (module `mbp11`, i915 without its ftrace list) and
+  `tbt-ssdt.sh`. Never commit the ACPI table it builds, it is Apple's code.
 
 ## Conventions
 

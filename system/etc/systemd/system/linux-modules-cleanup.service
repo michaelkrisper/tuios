@@ -1,11 +1,27 @@
 [Unit]
-Description=Module frueherer Kernel loeschen
+Description=Bewaehrten Kernel als Ersatz-Image ablegen, Module frueherer Kernel loeschen
+# Started by the timer: a kernel counts as good when it has carried the session for ten
+# minutes, on the real graphics driver and with WLAN.
+ConditionPathExists=/sys/bus/pci/drivers/i915/0000:00:02.0
+ConditionPathExists=/sys/class/net/wlp3s0
+# Never after booting the fallback, which has no init=: linux.efi is what failed then.
+ConditionKernelCommandLine=init=/usr/local/lib/mbp11/early-init
+# During an update the modules of the new kernel have no owner yet.
+ConditionPathExists=!/var/lib/pacman/db.lck
 
-# The first query makes sure that pacman answers at all: otherwise "no owner"
-# would also hit the modules of an installed kernel that is not running.
 [Service]
 Type=oneshot
+ExecCondition=/usr/bin/systemctl -q is-active kiosk.service
+# Only with a second kernel, and only if the running one is the installed one.
+ExecCondition=/bin/sh -c 'set -- /usr/lib/modules/[0-9]*; [ $$# -gt 1 ] && pacman -Qqo /usr/lib/modules/%v/vmlinuz >/dev/null 2>&1'
+# Not if an update has rebuilt the image since the boot. Its mtime is that of the
+# systemd stub, only the birth time tells.
+ExecCondition=/bin/sh -c '[ "$$(stat -c %%W /efi/EFI/arch/linux.efi)" -lt "$$(sed -n "s/^btime //p" /proc/stat)" ]'
+# The same image without init=, in case early-init is what broke.
+ExecStart=/usr/bin/objcopy -O binary --only-section=.cmdline /efi/EFI/arch/linux.efi /run/cmdline
+ExecStart=/usr/bin/sed -i "s/ init=[^ ]*//" /run/cmdline
+ExecStart=/usr/bin/mkdir -p /efi/EFI/BOOT
+ExecStart=/usr/bin/objcopy --update-section .cmdline=/run/cmdline /efi/EFI/arch/linux.efi /efi/EFI/BOOT/BOOTX64.EFI
+# The first query makes sure that pacman answers at all: otherwise "no owner"
+# would also hit the modules of an installed kernel that is not running.
 ExecStart=/bin/bash -c 'pacman -Qqo /usr/lib/modules >/dev/null && for i in /usr/lib/modules/[0-9]*; do [[ $${i##*/} = "%v" ]] || pacman -Qqo "$$i" &>/dev/null || { echo "$$i"; rm -rf "$$i"; }; done'
-
-[Install]
-WantedBy=multi-user.target

@@ -1,0 +1,4 @@
+# Only lid, keyboard and power button wake the machine: no PCIe port, no clock.
+# rtcwake needs: echo enabled > /sys/class/rtc/rtc0/device/power/wakeup
+ACTION=="add", SUBSYSTEM=="pci", KERNEL=="0000:00:1c.*", ATTR{power/wakeup}="disabled"
+ACTION=="add", SUBSYSTEM=="rtc", KERNEL=="rtc0", ATTR{device/power/wakeup}="disabled"
