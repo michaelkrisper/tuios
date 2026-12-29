@@ -1,0 +1,15 @@
+[Unit]
+Description=EFI-Variablen aushaengen (kosten 1 s pro Aufwachen)
+# While efivarfs is mounted anywhere the kernel re-reads all variables on every
+# resume. Early, so that no service copies the mount into its own namespace.
+# For efibootmgr: mount -t efivarfs efivarfs /sys/firmware/efi/efivars
+DefaultDependencies=no
+Before=sysinit.target
+ConditionPathIsMountPoint=/sys/firmware/efi/efivars
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/umount /sys/firmware/efi/efivars
+
+[Install]
+WantedBy=sysinit.target
