@@ -5,8 +5,7 @@
  *
  * Camera: _PTS polls up to 5000 times for the camera to reach D3 and _WAK
  * powers it up again. CMPE(0) is Apple's own method for cutting its power.
- * Audio: without a driver both HDA controllers stay in D0; D3 runs _PS3,
- * which switches off the codec's supply.
+ * Audio: without a driver both HDA controllers stay in D0.
  * WLAN: only macOS has the SMC cut the card's supply in S3. Here a device
  * between card and root port in the suspend order does it.
  * Panel: the first frame keeps the firmware's mode instead of a black screen.

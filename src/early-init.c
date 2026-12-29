@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/mount.h>
 #include <sys/stat.h>
+#include <sys/utsname.h>
 #include <unistd.h>
 
 #define SYSTEMD "/usr/lib/systemd/systemd"
@@ -37,6 +38,24 @@ static void mounts(void)
 	mount("/dev/sda3", "/home", "btrfs", MS_NOATIME, "subvol=/arch-home");
 	mount("tmpfs", "/tmp", "tmpfs", MS_NOSUID | MS_NODEV | MS_STRICTATIME,
 	      "mode=1777,size=50%,nr_inodes=1m,usrquota");
+}
+
+/*
+ * The pacman hooks keep a copy of the modules during a kernel update. If it still has
+ * its name, the power failed in the middle and the originals are damaged or gone.
+ */
+static void restore_modules(void)
+{
+	char saved[128], live[128];
+	struct utsname u;
+
+	uname(&u);
+	snprintf(saved, sizeof(saved), "/usr/lib/modules/backup/%s", u.release);
+	snprintf(live, sizeof(live), "/usr/lib/modules/%s", u.release);
+	if (!renameat2(AT_FDCWD, saved, AT_FDCWD, live, RENAME_EXCHANGE))
+		rename(saved, "/usr/lib/modules/backup/new");
+	else
+		rename(saved, live);
 }
 
 /*
@@ -107,6 +126,7 @@ int main(int argc, char **argv)
 	}
 	if (getpid() == 1) {
 		mounts();
+		restore_modules();
 		/* mbp11 needs i915. systemd tries vsock, which alone takes 50 ms. */
 		if (!fork()) {
 			execl("/usr/bin/modprobe", "modprobe", "-qa", "i915", "mbp11", "vsock", NULL);

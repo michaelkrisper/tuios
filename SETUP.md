@@ -84,7 +84,7 @@ The image is built at the end of this section, when all its parts are in place.
 
 | seconds | before | now |
 |---|---|---|
-| firmware | 8.7 | 8.8 |
+| firmware | 8.7 | 8.7-9.2, once 6.6 |
 | kernel and initrd | 7.1 | 0.8 |
 | systemd | 3.6 | 2.1 |
 | kernel start to the first Claude process | not measured | 2.8 |
@@ -113,7 +113,8 @@ pacman -S --asdeps acpica
 src/mbp11/tbt-ssdt.sh
 install -Dm644 -t /usr/src/mbp11-1.0 src/mbp11/{Makefile,dkms.conf,*.c}
 install -Dm644 -t /usr/share/dkms/modules_to_force_install system/usr/share/dkms/modules_to_force_install/mbp11
-dkms install mbp11/1.0 -k "$(ls /usr/lib/modules)"    # in a chroot, uname -r is the other system's kernel
+kernel=$(pacman -Qlq linux | sed -n 's|.*/modules/\(.*\)/vmlinuz|\1|p')    # in a chroot, uname -r is another one
+dkms install mbp11/1.0 -k "$kernel"
 ```
 
 The file in `modules_to_force_install` lets DKMS replace the kernel's i915, which
@@ -163,17 +164,21 @@ Now the ACPI table and `early-init` exist; without `early-init` the kernel panic
 mkdir -p /efi && mount /dev/sda1 /efi    # only in the chroot, later systemd mounts it on access
 mkdir -p /efi/EFI/arch /efi/EFI/BOOT
 mkinitcpio -P
-LC_ALL=C sed 's|init=/usr/local/lib/mbp11/early-init|init=/usr/lib/../lib/systemd/systemd|' \
-    /efi/EFI/arch/linux.efi >/efi/EFI/BOOT/BOOTX64.EFI
+sed 's/ init=[^ ]*//' /etc/kernel/cmdline >/run/cmdline
+objcopy --update-section .cmdline=/run/cmdline /efi/EFI/arch/linux.efi /efi/EFI/BOOT/BOOTX64.EFI
 efibootmgr -c -d /dev/sda -p 1 -L Arch -l '\EFI\arch\linux.efi'
 ```
 
 Holding Alt at power-on brings up the Mac boot picker if something goes wrong.
 "EFI Boot" there is the fallback `\EFI\BOOT\BOOTX64.EFI`, which the firmware also
-starts after an NVRAM reset: the same image, but it starts systemd directly, in case
-`early-init` is what broke. After a kernel update it stays the old one until the new
-kernel has carried the session for ten minutes (`linux-modules-cleanup.timer`). After
-a change of the command line, run the `sed` line by hand once the new image has booted.
+starts after an NVRAM reset: the same image without `init=`, in case `early-init` is
+what broke. After a kernel update it stays the old one until the new kernel has carried
+the session for ten minutes (`linux-modules-cleanup.timer`). After a change of the
+command line, repeat `sed` and `objcopy` once the new image has booted.
+
+An NVRAM reset also deletes the boot entry. Create it again with the `efibootmgr` line,
+or the machine keeps starting the fallback (`/proc/cmdline` without `init=`), which no
+update reaches any more.
 
 On the running system, `efibootmgr` needs
 `mount -t efivarfs efivarfs /sys/firmware/efi/efivars` first: `early-init` covers that
@@ -276,8 +281,8 @@ What was measured and left out:
 Kept: `system/etc/udev/rules.d/81-wlan-powersave.rules` (power save survives
 suspend, tested), `system/etc/modprobe.d/no-audio.conf` (no audio at all),
 `82-card-reader-off.rules` (its re-enumeration delayed the resume by 2.3 s) and
-`83-wakeup.rules` (only lid, keyboard and power button end the standby). Camera,
-audio and, in standby, the WLAN card have no power at all (section 2).
+`83-wakeup.rules` (only lid, keyboard and power button end the standby). The camera
+and, in standby, the WLAN card have no power at all (section 2).
 
 Measuring pitfall: while Claude Code runs a tool its spinner redraws ~13 times
 a second and the draw rises to ~9.4 W (package C6 29 % instead of 91 %). Measure
@@ -379,6 +384,8 @@ them back afterwards; `linux-modules-cleanup.service` deletes them ten minutes a
 the next boot. The copy belongs to no package, which is how `auto-update.sh` recognises a
 pending reboot. It also means that reinstalling exactly the running version
 before the reboot needs `pacman --overwrite '/usr/lib/modules/*'`.
+If the power fails in between, `early-init` puts the copy back at the next boot. Then
+delete `/var/lib/pacman/db.lck` and repeat the update with the same `--overwrite`.
 The package `kernel-modules-hook` does the same with rsync: 6-10 s per copy (485 MB
 in 26,000 files) instead of 1 s with `cp --reflink`, and another 6 s of CPU at boot.
 

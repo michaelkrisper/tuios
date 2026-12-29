@@ -12,7 +12,9 @@ hide_edge_borders --i3 smart
 font pango:CaskaydiaMono NF 8
 swaybg_command -
 focus_follows_mouse no
-output eDP-1 scale 2
+# With the pointer hidden (foot, while typing), a commit right after the vblank fails
+# with "Device or resource busy" and the frame is lost (wlroots MR 5454). So wait 4 ms.
+output eDP-1 scale 2 max_render_time 12
 
 input type:keyboard {
     xkb_layout de
