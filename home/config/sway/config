@@ -80,6 +80,6 @@ bar {
     }
 }
 
-# Start: foot server, then one window running Claude Code.
+# Start: foot server, then one window with a shell (Claude Code: Mod+c).
 exec foot --server
-exec sh -c 'until [ -S "$XDG_RUNTIME_DIR/foot-$WAYLAND_DISPLAY.sock" ]; do sleep 0.05; done; exec footclient bash -lc "claude; exec bash -l"'
+exec sh -c 'until [ -S "$XDG_RUNTIME_DIR/foot-$WAYLAND_DISPLAY.sock" ]; do sleep 0.05; done; exec footclient'

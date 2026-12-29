@@ -90,7 +90,7 @@ The image is built at the end of this section, when all its parts are in place.
 | firmware, restart | 6.6 | 4.9 |
 | kernel and initrd | 7.1 | 0.8 |
 | systemd | 3.6 | 2.1 |
-| kernel start to the first Claude process | not measured | 2.8 |
+| kernel start to the first shell | not measured | 2.6 |
 | awake for one suspend and resume | 18.8 | 1.5-1.8 |
 | WLAN back after the resume | 3.3 | 0.2-0.5 (about 2 if the first join fails) |
 
@@ -235,8 +235,8 @@ stale nl80211 handle and every scan fails until reboot (or
   systemctl enable kiosk
   ```
 
-- `home/config/sway/config`: `foot --server`, first window runs Claude Code,
-  every window a tab. Brightness keys go through `brightnessctl` (works
+- `home/config/sway/config`: `foot --server`, first window is a shell,
+  every window a tab, `Mod+c` opens Claude Code. Brightness keys go through `brightnessctl` (works
   without root via logind): F1/F2 display, F5/F6 keyboard. `hid_apple`
   defaults to `fnmode=3`, so they work without Fn.
 - `home/config/foot/foot.ini`, `home/bashrc` (ble.sh + plain prompt), `home/blerc`.

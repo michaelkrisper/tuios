@@ -7,13 +7,12 @@
 [![Arch Linux](https://img.shields.io/badge/Arch_Linux-rolling-1793d1.svg)](SETUP.md)
 
 Versioned TTY kiosk for a MacBook Pro 11,1 on Arch Linux: barebone base, sway
-tabs, `foot --server`, Claude Code in the first terminal, and one
-dependency-free C program for the bar.
+tabs, `foot --server`, and one dependency-free C program for the bar.
 
 The machine boots a unified kernel image straight from the firmware (no boot
-loader, no initrd) and starts sway on tty1 without a login, whose first window runs
-Claude Code: 2.8 s after the kernel starts. The fixed waits in Apple's ACPI tables
-are patched out, and a resume takes 0.7 s.
+loader, no initrd) and starts sway on tty1 without a login, whose first window has a
+shell 2.6 s after the kernel starts. The fixed waits in Apple's ACPI tables are
+patched out, and a resume takes 0.7 s.
 Every window gets its own sway workspace, and the workspace buttons in swaybar
 act as tabs that share the bar's width next to the status line. Networking is
 `wpa_supplicant` plus `systemd-networkd`; there is no desktop, no
