@@ -91,8 +91,8 @@ The image is built at the end of this section, when all its parts are in place.
 | kernel and initrd | 7.1 | 0.8 |
 | systemd | 3.6 | 2.1 |
 | kernel start to the first Claude process | not measured | 2.8 |
-| awake for one suspend and resume | 18.8 | 1.5 |
-| WLAN back after the resume | 3.3 | 0.2-0.5 (1.8 if the first join fails) |
+| awake for one suspend and resume | 18.8 | 1.5-1.8 |
+| WLAN back after the resume | 3.3 | 0.2-0.5 (about 2 if the first join fails) |
 
 Most of it was not work but `Sleep()` in Apple's ACPI tables:
 
