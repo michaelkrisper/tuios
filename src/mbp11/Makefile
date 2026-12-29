@@ -3,7 +3,10 @@ ccflags-y := -Wall -Wextra -Wno-unused-parameter
 
 KVER ?= $(shell uname -r)
 MODULES = /lib/modules/$(KVER)
-I915 = $(MODULES)/kernel/drivers/gpu/drm/i915/i915.ko.zst
+# DKMS moves the stock module to its archive once the replacement is installed.
+I915 = $(firstword $(wildcard $(MODULES)/kernel/drivers/gpu/drm/i915/i915.ko.* \
+	/var/lib/dkms/mbp11/original_module/$(KVER)/*/i915.ko.*) \
+	$(MODULES)/kernel/drivers/gpu/drm/i915/i915.ko.zst)
 
 all: i915.ko
 	$(MAKE) -C $(MODULES)/build M=$(CURDIR) modules

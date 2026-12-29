@@ -6,6 +6,7 @@
 # retraining it. Thunderbolt devices do not work with this table.
 # Needs iasl (acpica). The kernel only takes a table with a higher OEM revision.
 set -eu
+command -v iasl >/dev/null || { echo "iasl fehlt: pacman -S --asdeps acpica" >&2; exit 1; }
 out=${1:-/etc/initcpio/acpi_override/tbt.aml}
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT

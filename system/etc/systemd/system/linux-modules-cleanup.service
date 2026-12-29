@@ -1,15 +1,21 @@
 [Unit]
-Description=Module frueherer Kernel loeschen
+Description=Bewaehrten Kernel als Ersatz-Image ablegen, Module frueherer Kernel loeschen
+# Started by the timer: a kernel counts as good when it has carried the session for ten
+# minutes, on the real graphics driver and with WLAN.
+ConditionPathExists=/sys/bus/pci/drivers/i915/0000:00:02.0
+ConditionPathExists=/sys/class/net/wlp3s0
+# During an update the modules of the new kernel have no owner yet.
+ConditionPathExists=!/var/lib/pacman/db.lck
 
-# The first query makes sure that pacman answers at all: otherwise "no owner"
-# would also hit the modules of an installed kernel that is not running.
 [Service]
 Type=oneshot
-# pacman takes 0.8 s of CPU during boot: only when there is a second kernel.
-ExecCondition=/bin/sh -c 'set -- /usr/lib/modules/[0-9]*; [ $$# -gt 1 ]'
-# The kernel has booted, so its image becomes the fallback as well.
-ExecStart=/usr/bin/cp /efi/EFI/arch/linux.efi /efi/EFI/BOOT/BOOTX64.EFI
+ExecCondition=/usr/bin/systemctl -q is-active kiosk.service
+# Only with a second kernel, and only if the running one is the installed one. After
+# booting the fallback it is not, and linux.efi is the image that failed.
+ExecCondition=/bin/sh -c 'set -- /usr/lib/modules/[0-9]*; [ $$# -gt 1 ] && pacman -Qqo /usr/lib/modules/%v/vmlinuz >/dev/null 2>&1'
+# The fallback starts systemd directly, in case early-init is what broke. The path has
+# the same length, so nothing moves inside the image.
+ExecStart=/bin/sh -c 'mkdir -p /efi/EFI/BOOT && LC_ALL=C sed "s|init=/usr/local/lib/mbp11/early-init|init=/usr/lib/../lib/systemd/systemd|" /efi/EFI/arch/linux.efi >/efi/EFI/BOOT/BOOTX64.EFI'
+# The first query makes sure that pacman answers at all: otherwise "no owner"
+# would also hit the modules of an installed kernel that is not running.
 ExecStart=/bin/bash -c 'pacman -Qqo /usr/lib/modules >/dev/null && for i in /usr/lib/modules/[0-9]*; do [[ $${i##*/} = "%v" ]] || pacman -Qqo "$$i" &>/dev/null || { echo "$$i"; rm -rf "$$i"; }; done'
-
-[Install]
-WantedBy=multi-user.target

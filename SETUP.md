@@ -78,19 +78,7 @@ kernel, so there is no init in the image: the kernel mounts the root itself.
   resolve a filesystem UUID), `init=` for `early-init`, power options, and `lsm=`
   without `bpf`, for which systemd would load a BPF program at boot (75 ms).
 
-```sh
-mkinitcpio -P
-efibootmgr -c -d /dev/sda -p 1 -L Arch -l '\EFI\arch\linux.efi'
-```
-
-Holding Alt at power-on brings up the Mac boot picker if something goes wrong.
-"EFI Boot" there is `\EFI\BOOT\BOOTX64.EFI`, which the firmware also starts after
-an NVRAM reset. `linux-modules-cleanup.service` copies the image there once a
-new kernel has booted, so it is always one that worked.
-
-`efibootmgr` needs `mount -t efivarfs efivarfs /sys/firmware/efi/efivars` first:
-`early-init` covers that directory, because reading the variables takes 0.4 s at
-boot and 0.9 s at every resume.
+The image is built at the end of this section, when all its parts are in place.
 
 ### Apple's fixed waits
 
@@ -101,7 +89,7 @@ boot and 0.9 s at every resume.
 | systemd | 3.6 | 2.1 |
 | kernel start to the first Claude process | not measured | 2.8 |
 | awake for one suspend and resume | 18.8 | 1.5 |
-| WLAN back after the resume | 3.3 | 0.2-0.5 |
+| WLAN back after the resume | 3.3 | 0.2-0.5 (1.8 if the first join fails) |
 
 Most of it was not work but `Sleep()` in Apple's ACPI tables:
 
@@ -121,15 +109,18 @@ Most of it was not work but `Sleep()` in Apple's ACPI tables:
   module without that list: 0.08 s.
 
 ```sh
-src/mbp11/tbt-ssdt.sh                          # before the first mkinitcpio -P
-mkdir -p /usr/src/mbp11-1.0
-cp src/mbp11/{Makefile,dkms.conf,*.c} /usr/src/mbp11-1.0/
-cp system/usr/share/dkms/modules_to_force_install/mbp11 /usr/share/dkms/modules_to_force_install/
-dkms install mbp11/1.0
+pacman -S --asdeps acpica
+src/mbp11/tbt-ssdt.sh
+install -Dm644 -t /usr/src/mbp11-1.0 src/mbp11/{Makefile,dkms.conf,*.c}
+install -Dm644 -t /usr/share/dkms/modules_to_force_install system/usr/share/dkms/modules_to_force_install/mbp11
+dkms install mbp11/1.0 -k "$(ls /usr/lib/modules)"    # in a chroot, uname -r is the other system's kernel
 ```
 
 The file in `modules_to_force_install` lets DKMS replace the kernel's i915, which
-has no version of its own. Back to the stock one: `dkms remove mbp11/1.0 --all`.
+has no version of its own. For the stock i915 with `mbp11`, delete that file, then
+`dkms remove mbp11/1.0 --all` and install again. To drop both, also delete
+`/usr/src/mbp11-1.0`, or the next kernel update installs them again. After a change of
+the sources: `dkms remove` first, then copy and install.
 
 ### early-init and masks
 
@@ -164,6 +155,30 @@ systemctl enable bluetooth.timer systemd-timesyncd.timer    # 8 s after boot
 
 Without the podman generators, Quadlet files are ignored.
 
+### The image
+
+Now the ACPI table and `early-init` exist; without `early-init` the kernel panics.
+
+```sh
+mkdir -p /efi && mount /dev/sda1 /efi    # only in the chroot, later systemd mounts it on access
+mkdir -p /efi/EFI/arch /efi/EFI/BOOT
+mkinitcpio -P
+LC_ALL=C sed 's|init=/usr/local/lib/mbp11/early-init|init=/usr/lib/../lib/systemd/systemd|' \
+    /efi/EFI/arch/linux.efi >/efi/EFI/BOOT/BOOTX64.EFI
+efibootmgr -c -d /dev/sda -p 1 -L Arch -l '\EFI\arch\linux.efi'
+```
+
+Holding Alt at power-on brings up the Mac boot picker if something goes wrong.
+"EFI Boot" there is the fallback `\EFI\BOOT\BOOTX64.EFI`, which the firmware also
+starts after an NVRAM reset: the same image, but it starts systemd directly, in case
+`early-init` is what broke. After a kernel update it stays the old one until the new
+kernel has carried the session for ten minutes (`linux-modules-cleanup.timer`). After
+a change of the command line, run the `sed` line by hand once the new image has booted.
+
+On the running system, `efibootmgr` needs
+`mount -t efivarfs efivarfs /sys/firmware/efi/efivars` first: `early-init` covers that
+directory, because reading the variables takes 0.4 s at boot and 0.9 s at every resume.
+
 ## 3. Network
 
 `wpa_supplicant@wlp3s0` associates, `systemd-networkd` configures, and
@@ -181,9 +196,11 @@ Without the podman generators, Quadlet files are ignored.
 - `system/etc/dkms/broadcom-wl.conf` and `broadcom-wl/`: DKMS patches `wl` before
   every build. The stock driver scans both bands (3-4 s) whatever is asked for; the
   first scan now only looks at the channel where the access point was, or at
-  `first_channel` from `system/etc/modprobe.d/mbp11.conf` after booting. A failed
-  join is reported at once instead of after a 10 s timeout. If the patch no longer
-  fits, the module is built without it.
+  `first_channel` from `system/etc/modprobe.d/mbp11.conf` after booting. If it is
+  elsewhere (another place, a hotspot), `wpa_supplicant` waits 5 s before the full
+  scan. A failed join is reported at once instead of after a 10 s timeout. If the patch
+  no longer fits, the module is built without it. After copying the files, reinstall
+  `broadcom-wl-dkms`: that rebuilds `wl`.
 
 ```sh
 systemctl enable systemd-networkd systemd-resolved wpa_supplicant@wlp3s0
@@ -358,8 +375,8 @@ script creates `/run/reboot-needed`. Log: `journalctl -u auto-update`.
 A kernel upgrade normally deletes the running kernel's modules, so nothing new
 (USB storage, a Bluetooth driver) can be loaded until the reboot.
 Two hooks in `system/etc/pacman.d/hooks/` save them before the upgrade and put
-them back afterwards; `linux-modules-cleanup.service` deletes them after the next
-boot. The copy belongs to no package, which is how `auto-update.sh` recognises a
+them back afterwards; `linux-modules-cleanup.service` deletes them ten minutes after
+the next boot. The copy belongs to no package, which is how `auto-update.sh` recognises a
 pending reboot. It also means that reinstalling exactly the running version
 before the reboot needs `pacman --overwrite '/usr/lib/modules/*'`.
 The package `kernel-modules-hook` does the same with rsync: 6-10 s per copy (485 MB
@@ -367,5 +384,5 @@ in 26,000 files) instead of 1 s with `cp --reflink`, and another 6 s of CPU at b
 
 ```sh
 systemctl enable --now auto-update.timer
-systemctl enable linux-modules-cleanup.service
+systemctl enable linux-modules-cleanup.timer
 ```

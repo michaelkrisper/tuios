@@ -1,0 +1,8 @@
+[Unit]
+Description=Kernel gilt zehn Minuten nach dem Start als bewaehrt
+
+[Timer]
+OnBootSec=10min
+
+[Install]
+WantedBy=timers.target

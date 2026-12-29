@@ -121,16 +121,22 @@ static int wlan_suspend(struct device *dev)
 /* The SMC switches the card on by itself at wake-up, but not after an aborted suspend. */
 static int wlan_resume(struct device *dev)
 {
-	int ms;
+	int try, ms;
 	u32 id;
 
-	wlan_power(true);
-	pcie_capability_clear_word(wlan_port, PCI_EXP_LNKCTL, PCI_EXP_LNKCTL_LD);
-	for (ms = 0; ms < 1500; ms += 5) {
-		if (!pci_bus_read_config_dword(wlan_card->bus, wlan_card->devfn, 0, &id) &&
-		    id == (wlan_card->vendor | wlan_card->device << 16))
-			return 0;
-		msleep(5);
+	for (try = 0; try < 3; try++) {
+		if (try) {		/* off and on again, like Apple's APPU */
+			wlan_suspend(dev);
+			msleep(263);
+		}
+		wlan_power(true);
+		pcie_capability_clear_word(wlan_port, PCI_EXP_LNKCTL, PCI_EXP_LNKCTL_LD);
+		for (ms = 0; ms < 1000; ms += 5) {
+			if (!pci_bus_read_config_dword(wlan_card->bus, wlan_card->devfn, 0, &id) &&
+			    id == (wlan_card->vendor | wlan_card->device << 16))
+				return 0;
+			msleep(5);
+		}
 	}
 	pci_warn(wlan_card, "no answer after power-on\n");
 	return 0;
@@ -179,10 +185,12 @@ static void unpark_cpus(void)
 {
 	unsigned int cpu;
 
+	/* add_cpu() itself waits until the kernel's notifier has allowed hotplug again. */
 	for_each_cpu(cpu, &parked)
-		if (add_cpu(cpu))
+		if (add_cpu(cpu) < 0)
 			pr_warn("CPU%u stays offline\n", cpu);
-	cpumask_clear(&parked);
+		else
+			cpumask_clear_cpu(cpu, &parked);
 }
 
 static void wake_fn(struct work_struct *work)
@@ -193,10 +201,13 @@ static void wake_fn(struct work_struct *work)
 }
 static DECLARE_WORK(wake_work, wake_fn);
 
-static int prepare_notify(struct notifier_block *nb, unsigned long event, void *p)
+static int pm_notify(struct notifier_block *nb, unsigned long event, void *p)
 {
 	unsigned int cpu;
 
+	/* Also comes when a later notifier refuses the suspend. */
+	if (event == PM_POST_SUSPEND)
+		schedule_work(&wake_work);
 	if (event != PM_SUSPEND_PREPARE)
 		return NOTIFY_DONE;
 	flush_work(&wake_work);
@@ -206,16 +217,8 @@ static int prepare_notify(struct notifier_block *nb, unsigned long event, void *
 	return NOTIFY_OK;
 }
 
-static int post_notify(struct notifier_block *nb, unsigned long event, void *p)
-{
-	if (event == PM_POST_SUSPEND)
-		schedule_work(&wake_work);
-	return NOTIFY_DONE;
-}
-
-/* CPU hotplug is off between the kernel's own notifiers (priority 0). */
-static struct notifier_block prepare_nb = { .notifier_call = prepare_notify, .priority = 1 };
-static struct notifier_block post_nb = { .notifier_call = post_notify, .priority = -1 };
+/* Before the kernel's own notifier (priority 0), which switches CPU hotplug off. */
+static struct notifier_block pm_nb = { .notifier_call = pm_notify, .priority = 1 };
 
 static const struct dmi_system_id machine[] = {
 	{ .matches = { DMI_MATCH(DMI_SYS_VENDOR, "Apple Inc."),
@@ -230,14 +233,9 @@ static int __init mbp11_init(void)
 
 	if (!dmi_check_system(machine))
 		return -ENODEV;
-	err = register_pm_notifier(&prepare_nb);
+	err = register_pm_notifier(&pm_nb);
 	if (err)
 		return err;
-	err = register_pm_notifier(&post_nb);
-	if (err) {
-		unregister_pm_notifier(&prepare_nb);
-		return err;
-	}
 	panel_bpc();
 	wlan_switch_add();
 	schedule_work(&wake_work);
@@ -247,12 +245,12 @@ static int __init mbp11_init(void)
 static void __exit mbp11_exit(void)
 {
 	wlan_switch_remove();
-	unregister_pm_notifier(&prepare_nb);
-	unregister_pm_notifier(&post_nb);
+	unregister_pm_notifier(&pm_nb);
 	flush_work(&wake_work);
 }
 
 module_init(mbp11_init);
 module_exit(mbp11_exit);
 MODULE_DESCRIPTION("MacBookPro11,1: unused hardware off, fast suspend");
+MODULE_SOFTDEP("pre: i915");	/* panel_bpc() */
 MODULE_LICENSE("GPL");

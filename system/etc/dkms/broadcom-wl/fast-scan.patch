@@ -84,7 +84,35 @@
  			wl_bss_connect_done(wl, ndev, e, data, false);
  		}
  		else {
-@@ -2773,6 +2822,8 @@
+@@ -2492,7 +2541,7 @@
+ 		.resp_ie_len = conn_info->resp_ie_len,
+ 	};
+ #endif
+-	s32 err = 0;
++	s32 chanspec, err = 0;
+ 
+ 	err = wl_get_assoc_ies(wl);
+ 	if (err)
+@@ -2518,6 +2567,8 @@
+ #endif
+ 			GFP_KERNEL);
+ 	WL_DBG(("Report roaming result\n"));
++	if (!wl_dev_intvar_get(ndev, "chanspec", &chanspec))
++		wl->last_chan = CH20MHZ_CHSPEC(wf_chspec_ctlchan(chanspec));
+ 
+ 	set_bit(WL_STATUS_CONNECTED, &wl->status);
+ 
+@@ -2556,7 +2607,8 @@
+ 
+ 		WL_DBG(("Reporting BSS network join result \"%s\"\n",
+ 			wl->profile->ssid.SSID));
+-		cfg80211_connect_result(ndev, (u8 *)&wl->bssid,	conn_info->req_ie,
++		/* wl->bssid is still the last AP that worked; blame the one that was asked for. */
++		cfg80211_connect_result(ndev, completed ? (u8 *)&wl->bssid : wl->profile->bssid, conn_info->req_ie,
+ 		    conn_info->req_ie_len, conn_info->resp_ie, conn_info->resp_ie_len,
+ 		    completed ? WLAN_STATUS_SUCCESS : WLAN_STATUS_AUTH_TIMEOUT,	GFP_KERNEL);
+ 		WL_DBG(("Connection %s\n", completed ? "Succeeded" : "FAILed"));
+@@ -2773,6 +2825,8 @@
  
  	wl->scan_request = NULL;
  	wl->active_scan = true;

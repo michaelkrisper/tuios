@@ -4,10 +4,10 @@
 Description=Sway auf tty1
 DefaultDependencies=no
 Wants=systemd-logind.service user@1000.service dev-screen.device
-After=systemd-logind.service dev-screen.device
+After=systemd-logind.service dev-screen.device getty@tty1.service
 RequiresMountsFor=/home/michi /tmp
 Conflicts=getty@tty1.service rescue.service shutdown.target
-Before=shutdown.target
+Before=rescue.service shutdown.target
 IgnoreOnIsolate=yes
 # For a plain login instead: touch ~/.no-sway, then Ctrl+Alt+F2.
 ConditionPathExists=!/home/michi/.no-sway

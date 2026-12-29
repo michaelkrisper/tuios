@@ -30,10 +30,13 @@ static void mounts(void)
 	 * mount -t efivarfs efivarfs /sys/firmware/efi/efivars
 	 */
 	mount("none", "/sys/firmware/efi/efivars", "tmpfs", safe | MS_RDONLY, "size=4k");
-	/* As in fstab and tmp.mount, but without waiting for udev and the swap file. */
+	/*
+	 * As in fstab and tmp.mount, but without waiting for udev and the swap file.
+	 * systemd adopts both and cannot add usrquota (its limit per user) later.
+	 */
 	mount("/dev/sda3", "/home", "btrfs", MS_NOATIME, "subvol=/arch-home");
 	mount("tmpfs", "/tmp", "tmpfs", MS_NOSUID | MS_NODEV | MS_STRICTATIME,
-	      "mode=1777,size=50%,nr_inodes=1m");
+	      "mode=1777,size=50%,nr_inodes=1m,usrquota");
 }
 
 /*
