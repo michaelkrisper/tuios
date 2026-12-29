@@ -358,6 +358,11 @@ git clone https://aur.archlinux.org/google-chrome.git && cd google-chrome
 makepkg -si
 ```
 
+Chrome decodes H.264 on the GPU without any flags, but this GPU knows neither VP9
+nor AV1, which YouTube prefers. The file in
+`system/usr/share/google-chrome/extensions/` makes Chrome install enhanced-h264ify,
+which asks YouTube for H.264 (at most 1080p).
+
 ## 8. Craft apps
 
 WordCraft, GridCraft, DeckCraft, PhotoCraft, VectorCraft and PdfCraft publish
