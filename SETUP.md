@@ -75,8 +75,10 @@ kernel, so there is no init in the image: the kernel mounts the root itself.
   as `/efi/EFI/arch/linux.efi`.
 - `system/etc/mkinitcpio.conf`: only the microcode and the ACPI table below.
 - `system/etc/kernel/cmdline`: `root=PARTUUID=` (without an initrd nobody can
-  resolve a filesystem UUID), `init=` for `early-init`, power options, and `lsm=`
-  without `bpf`, for which systemd would load a BPF program at boot (75 ms).
+  resolve a filesystem UUID), `init=` for `early-init`, power options, `video=...:d`
+  for HDMI and both DisplayPorts (always reported as disconnected, so no
+  external screen), and `lsm=` without `bpf`, for which systemd would load a BPF
+  program at boot (75 ms).
 
 The image is built at the end of this section, when all its parts are in place.
 
@@ -97,11 +99,12 @@ Most of it was not work but `Sleep()` in Apple's ACPI tables:
   2 s of link retraining by the kernel. `src/mbp11/tbt-ssdt.sh` builds a
   replacement for that one table from the machine's own (needs `iasl` from
   `acpica`; Apple's code stays out of this repo). Thunderbolt devices do not work
-  with it; the ports' DisplayPort side is untested.
-- Kernel module `src/mbp11/mbp11.c`: cuts the power of the camera with Apple's own
-  ACPI method, puts both audio controllers to D3, takes CPUs 1-3 offline before
-  suspend (starting the second core inside the resume path took up to 5 s) and
-  has the SMC switch off the WLAN card during standby. It also sets the panel's
+  with it.
+- Kernel module `src/mbp11/mbp11.c`: switches off the camera and the SD card reader
+  with Apple's own ACPI methods, puts the audio codec (headphone jack, speakers,
+  microphone) and both audio controllers to D3, takes CPUs 1-3 offline before
+  suspend (starting the second core inside the resume path took up to 5 s)
+  and has the SMC switch off the WLAN card during standby. It also sets the panel's
   "max bpc" to 8: the kernel starts with 12, wlroots sets 8, and that change alone
   cost a full modeset, 1.3 s of black screen.
 - `src/mbp11/noftrace.c`: loading i915 took 0.7 s, nearly all of it for registering
@@ -280,9 +283,10 @@ What was measured and left out:
 
 Kept: `system/etc/udev/rules.d/81-wlan-powersave.rules` (power save survives
 suspend, tested), `system/etc/modprobe.d/no-audio.conf` (no audio at all),
-`82-card-reader-off.rules` (its re-enumeration delayed the resume by 2.3 s) and
-`83-wakeup.rules` (only lid, keyboard and power button end the standby). The camera
-and, in standby, the WLAN card have no power at all (section 2).
+`82-card-reader-off.rules` (the reader's USB port off, or its re-enumeration delays
+the resume by 2.3 s) and `83-wakeup.rules` (only lid, keyboard and power button end
+the standby). The card reader and, in standby, the WLAN card have no power at
+all (section 2).
 
 Measuring pitfall: while Claude Code runs a tool its spinner redraws ~13 times
 a second and the draw rises to ~9.4 W (package C6 29 % instead of 91 %). Measure

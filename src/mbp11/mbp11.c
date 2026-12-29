@@ -4,8 +4,9 @@
  * keep the slow parts of the firmware out of suspend and resume.
  *
  * Camera: _PTS polls up to 5000 times for the camera to reach D3 and _WAK
- * powers it up again. CMPE(0) is Apple's own method for cutting its power.
- * Audio: without a driver both HDA controllers stay in D0.
+ * powers it up again. CMPE(0) is Apple's own method for switching it off.
+ * Card reader: SRST(1) and SPWR(0), its reset and supply, are Apple's own too.
+ * Audio: without a driver both HDA controllers and the codec stay in D0.
  * WLAN: only macOS has the SMC cut the card's supply in S3. Here a device
  * between card and root port in the suspend order does it.
  * Panel: the first frame keeps the firmware's mode instead of a black screen.
@@ -18,6 +19,7 @@
 #include <linux/cpu.h>
 #include <linux/delay.h>
 #include <linux/dmi.h>
+#include <linux/iopoll.h>
 #include <linux/module.h>
 #include <linux/pci.h>
 #include <linux/platform_device.h>
@@ -26,6 +28,8 @@
 #include <drm/drm_connector.h>
 #include <drm/drm_device.h>
 #include <drm/drm_modeset_lock.h>
+#include <sound/hda_register.h>
+#include <sound/hda_verbs.h>
 
 static struct cpumask parked;
 
@@ -34,6 +38,51 @@ static const struct pci_device_id audio_ids[] = {
 	{ PCI_DEVICE(0x8086, 0x0a0c) },	/* HDMI/DP audio */
 	{ }
 };
+
+#define CODEC(verb, arg)	(1 << 20 | (verb) << 8 | (arg))	/* node 1: the whole codec */
+
+static u32 codec_verb(void __iomem *hda, u32 verb)
+{
+	u16 irs;
+
+	writew(AZX_IRS_VALID, hda + AZX_REG_IRS);
+	writel(verb, hda + AZX_REG_IC);
+	writew(AZX_IRS_BUSY, hda + AZX_REG_IRS);
+	if (readw_poll_timeout(hda + AZX_REG_IRS, irs,
+			       (irs & (AZX_IRS_VALID | AZX_IRS_BUSY)) == AZX_IRS_VALID, 10, 1000))
+		return 0;
+	return readl(hda + AZX_REG_IR);
+}
+
+/* Headphone jack, speakers and microphone: codec to D3, then no clock on its link. */
+static void codec_off(struct pci_dev *dev)
+{
+	void __iomem *hda;
+	u32 state = 0;
+	u8 gctl;
+
+	if (pci_enable_device_mem(dev))
+		return;
+	hda = pci_ioremap_bar(dev, 0);
+	if (hda) {
+		writeb(0, hda + AZX_REG_GCTL);
+		readb_poll_timeout(hda + AZX_REG_GCTL, gctl, !(gctl & AZX_GCTL_RESET), 10, 1000);
+		usleep_range(100, 200);
+		writeb(AZX_GCTL_RESET, hda + AZX_REG_GCTL);
+		readb_poll_timeout(hda + AZX_REG_GCTL, gctl, gctl & AZX_GCTL_RESET, 10, 1000);
+		usleep_range(1000, 1200);
+		codec_verb(hda, CODEC(AC_VERB_SET_POWER_STATE, AC_PWRST_D3));
+		if (read_poll_timeout(codec_verb, state,
+				      (state & (AC_PWRST_ACTUAL | AC_PWRST_CLK_STOP_OK)) ==
+				      (AC_PWRST_D3 << AC_PWRST_ACTUAL_SHIFT | AC_PWRST_CLK_STOP_OK),
+				      1000, 500000, false, hda, CODEC(AC_VERB_GET_POWER_STATE, 0)))
+			pci_warn(dev, "codec stays on: %#x\n", state);
+		writeb(0, hda + AZX_REG_GCTL);
+		readb_poll_timeout(hda + AZX_REG_GCTL, gctl, !(gctl & AZX_GCTL_RESET), 10, 1000);
+		iounmap(hda);
+	}
+	pci_disable_device(dev);
+}
 
 static void audio_off(void)
 {
@@ -45,26 +94,41 @@ static void audio_off(void)
 		if (!dev)
 			continue;
 		device_lock(&dev->dev);
-		if (!dev->dev.driver && pci_set_power_state(dev, PCI_D3hot))
-			pci_warn(dev, "D3 failed\n");
+		if (!dev->dev.driver) {
+			if (id == audio_ids)
+				codec_off(dev);
+			if (pci_set_power_state(dev, PCI_D3hot))
+				pci_warn(dev, "D3 failed\n");
+		}
 		device_unlock(&dev->dev);
 		pci_dev_put(dev);
 	}
 }
 
+static void acpi_switch(char *method, u64 arg)
+{
+	acpi_status status = acpi_execute_simple_method(NULL, method, arg);
+
+	if (ACPI_FAILURE(status))
+		pr_warn("%s: %s\n", method, acpi_format_exception(status));
+}
+
+static void card_reader_off(void)
+{
+	acpi_switch("\\_SB.PCI0.XHC1.SRST", 1);
+	acpi_switch("\\_SB.PCI0.XHC1.SPWR", 0);
+}
+
 static void camera_off(void)
 {
 	struct pci_dev *dev = pci_get_device(0x14e4, 0x1570, NULL);
-	acpi_status status;
 
 	/* The kernel must not touch config space that is about to disappear. */
 	if (dev) {
 		pci_stop_and_remove_bus_device_locked(dev);
 		pci_dev_put(dev);
 	}
-	status = acpi_execute_simple_method(NULL, "\\_SB.PCI0.RP02.CMRA.CMPE", 0);
-	if (ACPI_FAILURE(status))
-		pr_warn("camera: %s\n", acpi_format_exception(status));
+	acpi_switch("\\_SB.PCI0.RP02.CMRA.CMPE", 0);
 }
 
 /*
@@ -195,6 +259,7 @@ static void unpark_cpus(void)
 static void wake_fn(struct work_struct *work)
 {
 	unpark_cpus();
+	card_reader_off();
 	camera_off();
 	audio_off();
 }
