@@ -1,3 +1,4 @@
-# Internal SD card reader: the kernel module mbp11 cuts its power. With the port off
-# as well, nothing enumerates it should it ever come back during a resume (2.3 s).
+# Internal SD card reader: the kernel module mbp11 cuts its power. The firmware switches
+# it on again at every resume; with the port off nothing enumerates it then (2.3 s).
+# The fast restart (mbp11.c) needs the port off as well.
 ACTION=="add", SUBSYSTEM=="usb", KERNEL=="2-0:1.0", ATTR{usb2-port3/disable}="1"

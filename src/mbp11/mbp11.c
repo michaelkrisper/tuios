@@ -6,6 +6,7 @@
  * Camera: _PTS polls up to 5000 times for the camera to reach D3 and _WAK
  * powers it up again. CMPE(0) is Apple's own method for switching it off.
  * Card reader: SRST(1) and SPWR(0), its reset and supply, are Apple's own too.
+ * Before a restart it gets power again, or the firmware takes 4 s longer.
  * Audio: without a driver both HDA controllers and the codec stay in D0.
  * WLAN: only macOS has the SMC cut the card's supply in S3. Here a device
  * between card and root port in the suspend order does it.
@@ -23,6 +24,7 @@
 #include <linux/module.h>
 #include <linux/pci.h>
 #include <linux/platform_device.h>
+#include <linux/reboot.h>
 #include <linux/suspend.h>
 #include <linux/workqueue.h>
 #include <drm/drm_connector.h>
@@ -118,6 +120,23 @@ static void card_reader_off(void)
 	acpi_switch("\\_SB.PCI0.XHC1.SRST", 1);
 	acpi_switch("\\_SB.PCI0.XHC1.SPWR", 0);
 }
+
+/*
+ * With power but no USB link the reader stops answering after about 0.6 s. That is
+ * how the firmware finds it: it waits 3 s for an answer, then resets it. A reader
+ * that has been on for 0.3 s at the restart answers at once. Measured: 0 s and
+ * 0.7 s are too short and too long. Its USB port has to stay off (udev rule).
+ */
+static int restart_notify(struct notifier_block *nb, unsigned long event, void *p)
+{
+	if (event == SYS_RESTART) {
+		acpi_switch("\\_SB.PCI0.XHC1.SPWR", 1);
+		acpi_switch("\\_SB.PCI0.XHC1.SRST", 0);
+		msleep(300);
+	}
+	return NOTIFY_DONE;
+}
+static struct notifier_block restart_nb = { .notifier_call = restart_notify };
 
 static void camera_off(void)
 {
@@ -300,6 +319,7 @@ static int __init mbp11_init(void)
 	err = register_pm_notifier(&pm_nb);
 	if (err)
 		return err;
+	register_reboot_notifier(&restart_nb);
 	panel_bpc();
 	wlan_switch_add();
 	schedule_work(&wake_work);
@@ -309,6 +329,7 @@ static int __init mbp11_init(void)
 static void __exit mbp11_exit(void)
 {
 	wlan_switch_remove();
+	unregister_reboot_notifier(&restart_nb);
 	unregister_pm_notifier(&pm_nb);
 	flush_work(&wake_work);
 }

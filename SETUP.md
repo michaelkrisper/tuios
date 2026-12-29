@@ -86,7 +86,8 @@ The image is built at the end of this section, when all its parts are in place.
 
 | seconds | before | now |
 |---|---|---|
-| firmware | 8.7 | 8.7-9.2, once 6.6 |
+| firmware, power-on | 8.7 | 8.4-8.5 |
+| firmware, restart | 6.6 | 4.9 |
 | kernel and initrd | 7.1 | 0.8 |
 | systemd | 3.6 | 2.1 |
 | kernel start to the first Claude process | not measured | 2.8 |
@@ -104,7 +105,9 @@ Most of it was not work but `Sleep()` in Apple's ACPI tables:
   with Apple's own ACPI methods, puts the audio codec (headphone jack, speakers,
   microphone) and both audio controllers to D3, takes CPUs 1-3 offline before
   suspend (starting the second core inside the resume path took up to 5 s)
-  and has the SMC switch off the WLAN card during standby. It also sets the panel's
+  and has the SMC switch off the WLAN card during standby. The firmware waits 4 s
+  for a card reader that hangs, so the module gives it power again 0.3 s before a
+  restart; after a power-on the wait stays. It also sets the panel's
   "max bpc" to 8: the kernel starts with 12, wlroots sets 8, and that change alone
   cost a full modeset, 1.3 s of black screen.
 - `src/mbp11/noftrace.c`: loading i915 took 0.7 s, nearly all of it for registering
