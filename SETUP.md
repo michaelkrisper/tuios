@@ -275,6 +275,9 @@ at its prompt, average of `power_now` over 60 s:
 | barebone, untuned | 5.8 W |
 | + WLAN power save | 5.2 W |
 
+Standby with the lid closed: about 0.35 W, 5 % of the battery in 9.7 h (one night,
+no wake-up in between).
+
 What was measured and left out:
 
 - Runtime PM `auto` for all PCI devices and SATA: 5.85 / 5.80 / 5.79 W

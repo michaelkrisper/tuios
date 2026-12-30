@@ -85,7 +85,8 @@ so the buttons fill the bar. Without it labels are cut at 28 characters.
   `/sys/class/power_supply/BAT0`. Remaining time uses a weighted average of the
   last twelve power samples, so it follows load changes without jumping every
   tick. Batteries exposed through the SBS driver report `charge_*`/`current_*`
-  in µAh/µA instead of `energy_*`/`power_*` in µWh/µW; both are handled.
+  in µAh/µA instead of `energy_*`/`power_*` in µWh/µW; both are handled. This
+  machine's `energy_*` is really the charge times 10 V, which the bar corrects.
 * **WLAN** — one to four bars, crossed out when not connected, from nl80211's
   scan cache over netlink. No fork and no root, but the signal is only as fresh
   as the last scan: this kernel has no `/proc/net/wireless`, and the `wl` driver
