@@ -9,8 +9,8 @@
 // buttons (strip_workspace_numbers) are the tabs. In --loop mode the program
 // therefore also talks sway IPC: new window on an occupied workspace -> its own
 // workspace behind the last one; window title -> workspace name; last window
-// closed -> previous tab. sway's own tab bar is no use: it is a second bar with
-// no room for the status.
+// closed -> previous tab, or a new terminal if no window is left at all. sway's
+// own tab bar is no use: it is a second bar with no room for the status.
 //
 // Claude: `statusline --bar` (repo claude-statusline) writes the weekly limit to
 // $XDG_RUNTIME_DIR/claude-bar/limits. inotify on that directory shows changes
@@ -887,6 +887,7 @@ static void tidy(int fd, const char *change, double con, int start) {
     int top = 0;
     for (int i = 0; i < nws; i++) if (jnget(ws[i], "num") > top) top = (int)jnget(ws[i], "num");
     char line[1200];
+    int used = 0;
     cmdlen = 0; cmdbuf[0] = 0;
     for (int i = 0; i < nws; i++) {
         int lv[MAXLEAF], n = 0;
@@ -902,10 +903,18 @@ static void tidy(int fd, const char *change, double con, int start) {
             cmd_add(line);
         }
         int fl = jget(ws[i], "floating_nodes");
+        used |= n > 0 || (fl >= 0 && jv[fl].kid >= 0);
         if (change && strcmp(change, "close") == 0 && n == 0 && nws > 1 &&
             jget(ws[i], "focused") >= 0 && jv[jget(ws[i], "focused")].n &&
             (fl < 0 || jv[fl].kid < 0))
             cmd_add("workspace prev_on_output");
+    }
+    // Several windows closing at once send several events: spawn only for the first.
+    static int spawned;
+    if (used) spawned = 0;
+    else if (change && strcmp(change, "close") == 0 && !spawned) {
+        spawned = 1;
+        cmd_add("exec footclient");
     }
     if (cmdlen) {
         free(ipc_call(fd, 0, cmdbuf));
