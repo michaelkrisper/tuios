@@ -245,6 +245,18 @@ static long as_uW(const char *energy, const char *charge) {
     return c * (u / 1000) / 1000;
 }
 
+// Apple's _BST and _BIF pass on mAh * 10 where ACPI expects mWh, so energy_* is
+// the charge times 10 V. With the design voltage it becomes real uWh. power_now
+// is right as it is.
+static long real_uWh(long energy, long uV) {
+    return energy < 0 || uV <= 0 ? energy : energy / 10000 * (uV / 1000);
+}
+
+static long as_uWh(const char *energy, const char *charge) {
+    long v = num(energy);
+    return v < 0 ? as_uW(energy, charge) : real_uWh(v, num(BATDIR "voltage_min_design"));
+}
+
 // Colour change as a Pango span; NULL = back to the bar's foreground colour.
 static int inspan;
 static void col(const char *span) {
@@ -474,10 +486,10 @@ static void render(long cpu, long rxr, long txr) {
     if (cap >= 0 && slurp(BATDIR "status", st, sizeof st)) {
         int dis = strncmp(st, "Discharging", 11) == 0;
         long pw = as_uW(BATDIR "power_now",   BATDIR "current_now");
-        long en = as_uW(BATDIR "energy_now",  BATDIR "charge_now");
+        long en = as_uWh(BATDIR "energy_now", BATDIR "charge_now");
         // energy_full practically never changes -> read it once
         static long ef = -1;
-        if (ef < 0) ef = as_uW(BATDIR "energy_full", BATDIR "charge_full");
+        if (ef < 0) ef = as_uWh(BATDIR "energy_full", BATDIR "charge_full");
         long rest = dis ? en : ef - en;
         long avg = smooth_power(pw, dis);
 

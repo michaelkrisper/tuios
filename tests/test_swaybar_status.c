@@ -85,6 +85,12 @@ static void test_smooth_power(void) {
     CHECK_EQ(smooth_power(7000000, 0), 7000000);
 }
 
+static void test_real_uWh(void) {
+    CHECK_EQ(real_uWh(63300000, 11340000), 71782200);   // 6330 mAh, 71.8 Wh on the label
+    CHECK_EQ(real_uWh(63300000, -1), 63300000);         // no design voltage: unchanged
+    CHECK_EQ(real_uWh(-1, 11340000), -1);
+}
+
 static void test_label(void) {
     char b[200];
     label(b, sizeof b, NULL);
@@ -267,6 +273,7 @@ int main(void) {
     test_mem();
     test_skip_if();
     test_smooth_power();
+    test_real_uWh();
     test_label();
     test_json();
     test_tree();
